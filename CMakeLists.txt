@@ -62,6 +62,7 @@ add_library(afterline_core STATIC
   src/app/MeetingStore.cpp
   src/app/ModelCatalog.cpp
   src/app/Tasks.cpp
+  src/app/Recap.cpp
 )
 # Audio: PipeWire on Linux, WASAPI on Windows, behind the same classes.
 if(WIN32)
@@ -120,6 +121,7 @@ if(AFTERLINE_BUILD_GUI)
     src/ui/Widgets.cpp
     src/ui/Dialogs.cpp
     src/ui/TasksView.cpp
+    src/ui/RecapView.cpp
     src/ui/MainWindow.cpp
     src/ui/LibraryView.cpp
     src/ui/RecordView.cpp
@@ -161,7 +163,7 @@ if(AFTERLINE_BUILD_GUI)
             DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps
             RENAME io.github.Artful_DevA.AfterLine.png)
   endforeach()
-  install(FILES LICENSE THIRD_PARTY_NOTICES.md
+  install(FILES LICENSE THIRD_PARTY_NOTICES.md resources/fonts/DMSerifDisplay-OFL.txt
           DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/afterline)
 endif()
 

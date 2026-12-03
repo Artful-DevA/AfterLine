@@ -484,6 +484,16 @@ void LibraryView::reloadFilters()
     for (const auto &t : collectTasks(*m_ctx.store, true))
         open += !t.done;
     addNav("tasks", tr("My tasks"), "tasks", Theme::color(Token::Success), open ? QString::number(open) : QString());
+    // The year recap, in December and January, once the year has meetings.
+    const QDate today = QDate::currentDate();
+    if (today.month() == 12 || today.month() == 1) {
+        const int year = today.month() == 1 ? today.year() - 1 : today.year();
+        int inYear = 0;
+        for (const auto &m : meetings)
+            inYear += m.created.toLocalTime().date().year() == year;
+        if (inYear >= 3)
+            addNav("recap", tr("Your %1 recap").arg(year), "sparkles", accent, {});
+    }
 
     auto *head = new QWidget;
     auto *hh = new QHBoxLayout(head);
@@ -553,6 +563,12 @@ void LibraryView::resizeEvent(QResizeEvent *e)
 
 void LibraryView::showSection(const QString &key)
 {
+    if (key == "recap") {
+        Q_EMIT recapClicked();
+        for (auto *b : m_navGroup->buttons())
+            b->setChecked(static_cast<NavButton *>(b)->key() == key);
+        return;
+    }
     if (key == "tasks") {
         Q_EMIT tasksClicked();
         m_section = key;

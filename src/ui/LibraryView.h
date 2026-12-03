@@ -103,6 +103,7 @@ Q_SIGNALS:
     void recordClicked();
     void settingsClicked();
     void tasksClicked();
+    void recapClicked();
     void organizeRequested();  // file unfiled meetings with AI
     void foldersChanged();
     void meetingRenamed(const QString &meetingId);

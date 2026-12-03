@@ -16,6 +16,7 @@
 #include "ui/RecordView.h"
 #include "ui/SettingsView.h"
 #include "ui/TasksView.h"
+#include "ui/RecapView.h"
 #include "ui/Theme.h"
 #include "ui/Widgets.h"
 
@@ -183,6 +184,9 @@ MainWindow::MainWindow(AppContext ctx, QWidget *parent) : QMainWindow(parent), m
     m_meeting = new MeetingView(ctx);
     m_settings = new SettingsView(ctx);
     m_tasks = new TasksView(ctx);
+    m_recap = new RecapView(ctx);
+    m_pages->addWidget(m_recap);
+    connect(m_recap, &RecapView::closeRequested, this, &MainWindow::showHome);
     for (QWidget *w : {m_home, static_cast<QWidget *>(m_record), static_cast<QWidget *>(m_meeting),
                        static_cast<QWidget *>(m_settings), static_cast<QWidget *>(m_tasks)})
         m_pages->addWidget(w);
@@ -191,6 +195,8 @@ MainWindow::MainWindow(AppContext ctx, QWidget *parent) : QMainWindow(parent), m
     connect(m_library, &LibraryView::settingsClicked, this, &MainWindow::showSettings);
     connect(m_library, &LibraryView::openMeeting, this, &MainWindow::showMeeting);
     connect(m_library, &LibraryView::tasksClicked, this, &MainWindow::showTasks);
+    connect(m_library, &LibraryView::recapClicked, this, &MainWindow::showRecap);
+    connect(m_settings, &SettingsView::recapRequested, this, &MainWindow::showRecap);
     connect(m_library, &LibraryView::meetingRenamed, this, [this](const QString &id) {
         if (m_pages->currentWidget() == m_meeting && m_meeting->meetingId() == id)
             m_meeting->reload();
@@ -392,6 +398,13 @@ void MainWindow::recordFrom(const QString &sourceKey, bool start)
     m_record->preselectSource(sourceKey);
     if (start && !m_ctx.recording->recording())
         m_record->startOrStop();
+}
+
+void MainWindow::showRecap()
+{
+    m_library->select({});
+    m_recap->showYear(RecapView::defaultYear());
+    m_pages->setCurrentWidget(m_recap);
 }
 
 void MainWindow::showTasks()

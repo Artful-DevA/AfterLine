@@ -2,6 +2,7 @@
 // Meeting library: create/save/list, search (including Romanian without
 // diacritics), deletion, rebuilding a lost index, and crash recovery.
 #include "app/MeetingStore.h"
+#include "app/Recap.h"
 #include "app/Tasks.h"
 #include "core/Notes.h"
 #include "audio/Recorder.h"
@@ -216,6 +217,76 @@ private Q_SLOTS:
         QVERIFY(edited.contains("Send the slides"));
         QVERIFY(!loadDoneTasks(m.path("tasks.json")).contains("Book the room"));
         QVERIFY(!deleteTask(store, m.id, "Book the room"));
+    }
+
+    void countsFillerWords()
+    {
+        auto count = [](const QString &text) {
+            int n = 0;
+            for (const auto &f : countFillers(text))
+                n += f.second;
+            return n;
+        };
+        QCOMPARE(count("I like this design and it looks like rain."), 0);
+        QCOMPARE(count("You know what, let's ship it."), 0);
+        QCOMPARE(count("It was, like, huge. Basically we, um, you know, shipped it."), 4);
+        const auto f = countFillers("Literally, literally the best. I mean, actually fine.");
+        QCOMPARE(f.first().first, QString("literally"));
+        QCOMPARE(f.first().second, 2);
+    }
+
+    void computesTheYearRecap()
+    {
+        MeetingStore store;
+        QVERIFY(store.open(root(), db(), nullptr));
+        auto add = [&](const QString &title, const QDateTime &when, double seconds, const QString &source,
+                       const QString &folder, const QJsonArray &segments) -> MeetingInfo {
+            MeetingInfo m = store.create(source, "Mic");
+            m.title = title;
+            m.created = when;
+            m.duration = seconds;
+            m.state = "saved";
+            m.folder = folder;
+            store.save(m);
+            if (!writeJsonFile(m.path("transcript.json"), QJsonObject{{"version", 1}, {"segments", segments}}))
+                qWarning("could not write the transcript");
+            return m;
+        };
+        auto seg = [](int id, double a, double b, const char *src, const char *text) {
+            return QJsonObject{{"id", id}, {"start", a}, {"end", b}, {"source", src}, {"text", text}};
+        };
+        // Two meetings on Tuesday 3 March 2026, one on Friday, one in 2025.
+        add("Standup", QDateTime(QDate(2026, 3, 3), QTime(9, 0)), 900, "Zoom", "Team",
+            {seg(0, 0, 60, "microphone", "So basically, um, it's done."), seg(1, 60, 240, "computer", "Great.")});
+        const MeetingInfo planning =
+            add("Planning", QDateTime(QDate(2026, 3, 3), QTime(14, 0)), 3600, "Zoom", "Team",
+                {seg(0, 0, 120, "microphone", "I mean, literally everything, basically.")});
+        add("Demo", QDateTime(QDate(2026, 3, 6), QTime(11, 0)), 1200, "Firefox", "",
+            {seg(0, 0, 30, "computer", "Welcome.")});
+        add("Old", QDateTime(QDate(2025, 12, 30), QTime(11, 0)), 5000, "Zoom", "", {});
+        QVERIFY(writeJsonFile(planning.path("notes.json"),
+                              QJsonObject{{"action_items", QJsonArray{
+                                  QJsonObject{{"task", "Send plan"}, {"owner", "You"}, {"sources", QJsonArray{0}}},
+                                  QJsonObject{{"task", "Book room"}, {"owner", "You"}, {"sources", QJsonArray{0}}}}}}));
+        QVERIFY(setTaskDone(store, planning.id, "Send plan", true));
+
+        const Recap r = computeRecap(store, 2026);
+        QCOMPARE(r.meetings, 3);
+        QCOMPARE(qRound(r.minutes), 95);
+        QCOMPARE(r.busiestWeekday, 2);  // Tuesday
+        QCOMPARE(r.longestDay, QDate(2026, 3, 3));
+        QCOMPARE(qRound(r.longestDayMinutes), 75);
+        QCOMPARE(r.longestMeetingTitle, QString("Planning"));
+        QCOMPARE(qRound(r.youSpokeMinutes), 3);
+        QCOMPARE(qRound(r.othersSpokeMinutes * 2), 7);  // 3.5 minutes
+        QCOMPARE(r.fillers.first().first, QString("basically"));
+        QCOMPARE(r.fillers.first().second, 2);
+        QCOMPARE(r.fillerTotal, 5);  // basically x2, um, I mean, literally
+        QCOMPARE(r.sources.first().first, QString("Zoom"));
+        QCOMPARE(r.topFolder, QString("Team"));
+        QCOMPARE(r.tasksMine, 2);
+        QCOMPARE(r.tasksDone, 1);
+        QVERIFY(computeRecap(store, 2024).isEmpty());
     }
 
     void recognisesQuestionsAboutTasks()

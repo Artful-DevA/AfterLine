@@ -2,5 +2,7 @@
 <RCC version="1.0">
   <qresource prefix="/">
     <file>icons/afterline.svg</file>
+    <file>fonts/DMSerifDisplay-Regular.ttf</file>
+    <file>fonts/DMSerifDisplay-Italic.ttf</file>
   </qresource>
 </RCC>

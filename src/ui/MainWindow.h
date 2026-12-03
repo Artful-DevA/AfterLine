@@ -14,6 +14,7 @@ class MeetingView;
 class RecordView;
 class SettingsView;
 class TasksView;
+class RecapView;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -24,6 +25,7 @@ public:
     void showSettings();
     void showHome();
     void showTasks();
+    void showRecap();
     // The Record page with this source chosen; `start` also starts recording.
     void recordFrom(const QString &sourceKey, bool start = false);
     void bringToFront();
@@ -50,6 +52,7 @@ private:
     MeetingView *m_meeting;
     SettingsView *m_settings;
     TasksView *m_tasks;
+    RecapView *m_recap;
     QWidget *m_previous = nullptr;
     bool m_quitting = false;
 };

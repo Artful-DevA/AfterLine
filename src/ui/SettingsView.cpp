@@ -374,6 +374,14 @@ SettingsView::SettingsView(AppContext ctx, QWidget *parent) : QWidget(parent), m
     }
     fb->addStretch();
     v->addLayout(fb);
+
+    section(tr("Your year in meetings"),
+            tr("Meetings, hours, talking versus listening, your filler words and the promises you kept, worked "
+               "out on this computer."));
+    auto *recap = new QPushButton(icon("sparkles", Theme::color(Token::Accent)), tr("Open your year recap"));
+    recap->setCursor(Qt::PointingHandCursor);
+    connect(recap, &QPushButton::clicked, this, &SettingsView::recapRequested);
+    v->addWidget(recap, 0, Qt::AlignLeft);
     connect(bug, &QPushButton::clicked, this, [this] { reportProblem(this, m_ctx, false); });
     connect(idea, &QPushButton::clicked, this, [this] { reportProblem(this, m_ctx, true); });
     connect(logs, &QPushButton::clicked, this,

@@ -60,9 +60,12 @@ Hugging Face and verifies them against the SHA-256 pinned in
 ## Artwork and fonts
 
 - The AfterLine icon and all interface icons were drawn for this project (MIT).
-- The desktop application uses the system's fonts.
+- The desktop application uses the system's fonts, plus DM Serif Display for the year recap (below).
 - The website loads DM Sans and DM Serif Display from Google Fonts (SIL Open Font
   License 1.1).
+- DM Serif Display (regular and italic), bundled in the application for the year recap: Copyright 2014-2017
+  Adobe Systems Incorporated, 2019 The DM Serif Display Project Authors; SIL Open Font License 1.1, full text
+  in resources/fonts/DMSerifDisplay-OFL.txt.
 
 ## Review status
 
