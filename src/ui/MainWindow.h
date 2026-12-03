@@ -5,6 +5,7 @@
 
 #include <QMainWindow>
 
+class QPushButton;
 class QStackedWidget;
 
 namespace afterline::ui {
@@ -26,6 +27,7 @@ public:
     void showHome();
     void showTasks();
     void showRecap();
+    void toggleMicrophone();
     // The Record page with this source chosen; `start` also starts recording.
     void recordFrom(const QString &sourceKey, bool start = false);
     void bringToFront();
@@ -47,6 +49,8 @@ private:
     AppContext m_ctx;
     QStackedWidget *m_pages;
     QWidget *m_home;
+    QPushButton *m_recapPromo = nullptr;
+    void updateRecapPromo();
     LibraryView *m_library;
     RecordView *m_record;
     MeetingView *m_meeting;

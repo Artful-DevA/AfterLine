@@ -78,6 +78,8 @@ RecordView::RecordView(AppContext ctx, QWidget *parent) : QWidget(parent), m_ctx
         m_pause->setIcon(icon(paused ? "record" : "pause"));
         m_dot->setPaused(paused);
         m_state->setText(paused ? tr("PAUSED · NOTHING IS BEING RECORDED") : tr("RECORDING"));
+        if (!paused)
+            updateMicButton();
     });
     connect(ctx.live, &LiveTranscriber::lineAdded, this, [this](const LiveLine &l) {
         if (l.source == m_partialSource)
@@ -173,7 +175,8 @@ QWidget *RecordView::buildIdle()
     m_includeMic->setFixedWidth(44);
     mg->addWidget(sectionHeader("mic", tr("Your microphone"),
                                 tr("Recorded on its own track, so the transcript can tell your words from the "
-                                   "call's. When this is off, AfterLine never opens the microphone."),
+                                   "call's. When this is off, AfterLine never opens the microphone. You can also turn it "
+                                   "off and on during the recording."),
                                 m_includeMic));
     m_mic = new QComboBox;
     m_mic->setAccessibleName(tr("Microphone"));
@@ -258,11 +261,14 @@ QWidget *RecordView::buildRecording()
     m_pause = new QPushButton(icon("pause"), tr("Pause"));
     m_pause->setObjectName("PauseButton");
     m_pause->setToolTip(tr("Pause (Ctrl+Shift+P)"));
+    m_micButton = new QPushButton;
+    m_micButton->setObjectName("PauseButton");
     m_stop = new QPushButton(icon("stop", QColor(Qt::white)), tr("Stop and save"));
     m_stop->setObjectName("StopButton");
     m_stop->setToolTip(tr("Stop and save (Ctrl+R)"));
-    for (auto *b : {m_pause, m_stop})
+    for (auto *b : {m_pause, m_stop, m_micButton})
         b->setCursor(Qt::PointingHandCursor);
+    top->addWidget(m_micButton);
     top->addWidget(m_pause);
     top->addWidget(m_stop);
     v->addLayout(top);
@@ -403,6 +409,8 @@ QWidget *RecordView::buildRecording()
     v->addLayout(columns, 1);
 
     connect(m_pause, &QPushButton::clicked, this, &RecordView::togglePause);
+    connect(m_micButton, &QPushButton::clicked, this, &RecordView::toggleMicrophone);
+    connect(m_ctx.recording, &RecordingController::microphoneChanged, this, &RecordView::updateMicButton);
     connect(m_stop, &QPushButton::clicked, this, [this] { m_ctx.recording->stop(); });
     return page;
 }
@@ -622,6 +630,44 @@ void RecordView::togglePause()
         m_ctx.recording->pause();
 }
 
+void RecordView::toggleMicrophone()
+{
+    if (!m_ctx.recording->recording())
+        return;
+    const bool on = !m_ctx.recording->microphoneOn();
+    // A recording that started without the microphone uses the one chosen on
+    // the Record page.
+    SourceOption chosen;
+    bool found = false;
+    const QString key = m_mic->currentData().toString();
+    for (const auto &o : m_ctx.recording->microphoneSources())
+        if (!found && (o.key == key || key.isEmpty())) {
+            chosen = o;
+            found = true;
+        }
+    QString error;
+    if (!m_ctx.recording->setMicrophoneOn(on, found ? &chosen : nullptr, &error))
+        showWarning(tr("The microphone could not be turned on"), error);
+    if (on && found && m_micLabel->text() == tr("Microphone off"))
+        m_micLabel->setText(chosen.label);
+    updateMicButton();
+}
+
+void RecordView::updateMicButton()
+{
+    if (!m_micButton)
+        return;
+    const bool on = m_ctx.recording->microphoneOn();
+    m_micButton->setText(on ? tr("Mic on") : tr("Mic off"));
+    m_micButton->setIcon(icon(on ? "mic" : "mic-off", on ? Theme::color(Token::Text) : Theme::color(Token::Danger)));
+    m_micButton->setToolTip(on ? tr("Turn your microphone off, for a side conversation the recording should not "
+                                    "hear (Ctrl+Shift+M)")
+                               : tr("Turn your microphone back on (Ctrl+Shift+M)"));
+    m_micMeter->setActive(on);
+    if (!m_ctx.recording->paused())
+        m_state->setText(on ? tr("RECORDING") : tr("RECORDING · YOUR MICROPHONE IS OFF"));
+}
+
 void RecordView::showRecording(bool recording)
 {
     m_stack->setCurrentIndex(recording ? 1 : 0);
@@ -636,6 +682,7 @@ void RecordView::showRecording(bool recording)
         m_pause->setIcon(icon("pause"));
         m_dot->setPaused(false);
         m_state->setText(tr("RECORDING"));
+        updateMicButton();
         m_timerTick.start();
         m_partial.clear();
         {
@@ -678,11 +725,14 @@ void RecordView::tick()
     };
     m_computerState->setText(describe(st.computer, false));
     m_computerMeter->setLevel(st.computer.level);
-    if (st.microphone.enabled) {
+    if (st.microphone.enabled && st.microphone.muted) {
+        m_micState->setText(tr("Off: the recording can't hear you"));
+        m_micMeter->setLevel(0);
+    } else if (st.microphone.enabled) {
         m_micState->setText(describe(st.microphone, true));
         m_micMeter->setLevel(st.microphone.level);
     } else {
-        m_micState->setText(tr("Not recorded"));
+        m_micState->setText(tr("Off: turn it on with “Mic off” above"));
     }
 }
 

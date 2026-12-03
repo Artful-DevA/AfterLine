@@ -39,6 +39,7 @@ struct TrackStatus {
     int reconnects = 0;
     double seconds = 0;
     double paddedSeconds = 0;
+    bool muted = false;  // turned off during the recording
     bool writeFailed = false;
     std::string writeError;
 };
@@ -63,6 +64,12 @@ public:
     bool stop(std::string *error);
 
     bool active() const { return m_state != RecorderStatus::Idle; }
+    // Turns the microphone off and on during a recording. Off stops listening
+    // to it entirely (the system's "microphone in use" indicator goes out);
+    // the track keeps silence in its place so it stays in step with the call.
+    // On restarts it, or adds a microphone track if the recording began
+    // without one.
+    bool setMicrophoneOn(bool on, const SourceChoice *choice, std::string *error);
     RecorderStatus status() const;
 
     static constexpr const char *kComputerFile = "computer.opus";
@@ -77,7 +84,8 @@ private:
         std::unique_ptr<CaptureStream> capture;
     };
     bool startTrack(Track &track, const SourceChoice &choice, const std::string &audio,
-                    const std::string &peaks, int bitrate, std::string *error);
+                    const std::string &peaks, int bitrate, std::string *error, double offset = 0);
+    std::unique_ptr<CaptureStream> makeCapture(const SourceChoice &choice, TrackWriter *writer);
     static TrackStatus trackStatus(const Track *t);
 
     PipeWireGraph &m_graph;

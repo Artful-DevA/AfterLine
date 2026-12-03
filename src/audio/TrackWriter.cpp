@@ -36,7 +36,8 @@ bool TrackWriter::start(const Options &options, std::string *error)
     m_stop = false;
     m_paused = false;
     m_hadData = false;
-    m_activeTime = {};
+    m_activeTime = std::chrono::duration_cast<Clock::duration>(
+        std::chrono::duration<double>(std::max(0.0, options.startOffsetSeconds)));
     m_written = 0;
     m_padded = 0;
     m_failed = false;
@@ -117,6 +118,17 @@ void TrackWriter::run()
     std::vector<float> block;
     std::vector<float> zeros;
     float level = 0.f;
+    // A track joining a recording under way: silence up to where it joins.
+    if (m_options.startOffsetSeconds > 0) {
+        size_t left = size_t(m_options.startOffsetSeconds * kOpusRate);
+        m_padded += left;
+        zeros.assign(std::min(left, size_t(kOpusRate) * 10), 0.f);
+        while (left) {
+            const size_t k = std::min(left, zeros.size());
+            writeBlock(zeros.data(), k);
+            left -= k;
+        }
+    }
     for (;;) {
         bool stop, paused;
         Clock::time_point lastData;

@@ -185,6 +185,8 @@ QToolButton::menu-indicator, QPushButton::menu-indicator { image: none; width: 0
   font-size: 9.5pt; font-weight: 600; }
 #FolderChip:hover { border-color: @borderStrong; }
 #FolderNote { background: @accentSoftTrans; border-radius: 10px; }
+#RecapPromo { background: @accentSoftTrans; border: 1px solid @accentSoft; border-radius: 14px; padding: 14px 18px; text-align: left; font-weight: 600; min-height: 26px; }
+#RecapPromo:hover { border-color: @accent; }
 #TaskDelete { background: transparent; border: 0; border-radius: 13px; padding: 0; min-height: 0; }
 #TaskDelete:hover { background: @recordingSoft; }
 #LinkButton { background: transparent; border: 0; color: @accent; padding: 0; min-height: 22px; font-weight: 600; }

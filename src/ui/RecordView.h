@@ -26,6 +26,7 @@ public:
     explicit RecordView(AppContext ctx, QWidget *parent = nullptr);
     void startOrStop();  // Ctrl+R
     void togglePause();
+    void toggleMicrophone();
     void activate();     // page shown
     void deactivate();   // page hidden
     void preselectSource(const QString &key);  // e.g. the call app that just started
@@ -68,6 +69,8 @@ private:
     QLabel *m_timer;
     QLabel *m_computerLabel, *m_computerState, *m_micLabel, *m_micState;
     QWidget *m_micRow;
+    QPushButton *m_micButton = nullptr;
+    void updateMicButton();
     LevelMeter *m_computerMeter, *m_micMeter;
     QWidget *m_warning;
     QLabel *m_warningTitle, *m_warningText;

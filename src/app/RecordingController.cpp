@@ -10,6 +10,7 @@
 #include <QStorageInfo>
 
 #include <algorithm>
+#include <optional>
 #include <cmath>
 #include <ctime>
 
@@ -395,6 +396,41 @@ QString RecordingController::stop()
     return id;
 }
 
+bool RecordingController::microphoneOn() const
+{
+    if (!m_recorder)
+        return false;
+    const auto st = m_recorder->status();
+    return st.microphone.enabled && !st.microphone.muted;
+}
+
+bool RecordingController::setMicrophoneOn(bool on, const SourceOption *microphone, QString *error)
+{
+    if (!m_recorder || on == microphoneOn())
+        return m_recorder != nullptr;
+    std::optional<audio::SourceChoice> choice;
+    if (microphone)
+        choice = audio::SourceChoice{microphone->kind, microphone->target.toStdString(), microphone->label.toStdString()};
+    const bool hadTrack = m_recorder->status().microphone.enabled;
+    std::string err;
+    if (!m_recorder->setMicrophoneOn(on, choice ? &*choice : nullptr, &err)) {
+        if (error)
+            *error = QString::fromStdString(err);
+        return false;
+    }
+    if (on && !hadTrack && microphone) {
+        m_meeting = m_store.get(m_meeting.id);
+        m_meeting.microphoneLabel = microphone->label;
+        m_store.save(m_meeting);
+    }
+    m_micSilentWarned = false;
+    m_micToggled.start();
+    m_lastMicrophone = m_recorder->status().microphone;
+    event(on ? "microphone-on" : "microphone-off", on ? tr("Microphone on") : tr("Microphone off"));
+    Q_EMIT microphoneChanged(on);
+    return true;
+}
+
 audio::RecorderStatus RecordingController::status() const
 {
     return m_recorder ? m_recorder->status() : audio::RecorderStatus{};
@@ -462,8 +498,9 @@ void RecordingController::poll()
 
     // A microphone that delivers nothing at all (as opposed to silence) for
     // several seconds is usually muted in hardware or blocked.
-    if (st.microphone.enabled && st.state == audio::RecorderStatus::Recording && st.seconds > 6 &&
-        st.microphone.state != CaptureStream::State::Lost) {
+    if (st.microphone.enabled && !st.microphone.muted && st.state == audio::RecorderStatus::Recording &&
+        st.seconds > 6 && st.microphone.state != CaptureStream::State::Lost &&
+        (!m_micToggled.isValid() || m_micToggled.elapsed() > 6000)) {
         const bool silent = st.microphone.secondsSinceData < 0 || st.microphone.secondsSinceData > 5;
         if (silent && !m_micSilentWarned) {
             m_micSilentWarned = true;

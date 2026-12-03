@@ -45,6 +45,10 @@ public:
     QVector<SourceOption> microphoneSources() const;
 
     bool start(const SourceOption &computer, const SourceOption *microphone, QString *error);
+    // Microphone off and on during the recording (see Recorder). `microphone`
+    // is used when the recording started without one.
+    bool setMicrophoneOn(bool on, const SourceOption *microphone, QString *error);
+    bool microphoneOn() const;
     void pause();
     void resume();
     // Stops and saves. Returns the meeting id.
@@ -66,6 +70,7 @@ Q_SIGNALS:
     void recordingStopped(const QString &meetingId);
     void pausedChanged(bool paused);
     void statusChanged();
+    void microphoneChanged(bool on);
     // A problem the person should know about now.
     void warning(const QString &title, const QString &message);
     void warningCleared();
@@ -93,6 +98,7 @@ private:
     qint64 m_lastBootDelta = 0;
     bool m_lowDiskWarned = false;
     bool m_micSilentWarned = false;
+    QElapsedTimer m_micToggled;  // no "no sound" warning right after turning the mic on
     std::unique_ptr<audio::CaptureStream> m_preview;
     std::atomic<float> m_previewLevel{0.f};
 };

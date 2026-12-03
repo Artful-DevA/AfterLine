@@ -155,6 +155,7 @@ int Application::run(bool startHidden)
                    id);
     });
     connect(m_ctx.recording, &RecordingController::pausedChanged, this, [this] { updateTray(); });
+    connect(m_ctx.recording, &RecordingController::microphoneChanged, this, [this] { updateTray(); });
     // Optional (off by default): offer to record when a call starts. Only a
     // suggestion; nothing is ever recorded without a click.
     connect(m_ctx.recording, &RecordingController::callDetected, this, [this](const QString &app, const QString &key) {
@@ -307,6 +308,12 @@ void Application::updateTray()
         const bool paused = m_ctx.recording->paused();
         menu->addAction(ui::icon(paused ? "record" : "pause"), paused ? tr("Resume recording") : tr("Pause recording"),
                         this, [this, paused] { paused ? m_ctx.recording->resume() : m_ctx.recording->pause(); });
+        const bool micOn = m_ctx.recording->microphoneOn();
+        menu->addAction(ui::icon(micOn ? "mic-off" : "mic"), micOn ? tr("Turn microphone off") : tr("Turn microphone on"),
+                        this, [this] {
+                            if (m_window)
+                                m_window->toggleMicrophone();
+                        });
         menu->addAction(ui::icon("stop"), tr("Stop and save"), this, [this] { m_ctx.recording->stop(); });
         m_tray->setToolTip(paused ? tr("AfterLine: recording paused") : tr("AfterLine: recording"));
         m_tray->setIcon(ui::icon("record", paused ? ui::Theme::color(ui::Token::Muted) : ui::Theme::color(ui::Token::Recording)));

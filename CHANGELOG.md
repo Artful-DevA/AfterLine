@@ -7,7 +7,8 @@ All notable changes to AfterLine are documented here. The format follows
 ## [Unreleased]
 
 ### Added
-- Your year, written down: a recap of the year's meetings (hours, busiest day, talking versus listening, your filler words, promises kept, where meetings happened), worked out on this computer. In the sidebar in December and January, and in Settings any time. Each card can be saved as an image.
+- Turn your microphone off and on during a recording (the "Mic on" button, Ctrl+Shift+M, or the tray menu), for a side conversation the recording should not hear. Off really stops listening; the track keeps silence in its place so it stays in step. A recording started without the microphone can turn it on partway.
+- Your year, written down: a recap of the year's meetings (hours, busiest day, talking versus listening, your filler words, promises kept, where meetings happened), worked out on this computer. In Settings any time, and on the home screen in December and January. Each card can be saved as an image.
 - Rename meetings: right-click a meeting in the sidebar → Rename…, "Rename" in the meeting's ⋯ menu, F2, or click the title. Enter saves, Escape cancels.
 
 ## [0.2.3] - 2026-11-13

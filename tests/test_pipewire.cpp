@@ -426,6 +426,65 @@ private Q_SLOTS:
         QVERIFY(toneEnergy(pcm, 330, 16000, pcm.size() - 16000, pcm.size()) > 1e-3);
     }
 
+    void microphoneOffRecordsSilenceAndKeepsTheTimeline()
+    {
+        const QString dir = newDir("micoff");
+        Recorder rec(graph);
+        RecorderConfig cfg;
+        cfg.directory = dir.toStdString();
+        cfg.computer = SourceChoice{CaptureStream::Kind::DefaultOutput, "", "Entire computer"};
+        cfg.microphone = SourceChoice{CaptureStream::Kind::InputDevice, mic.toStdString(), "Test mic"};
+        std::string err;
+        QVERIFY2(rec.start(cfg, &err), err.c_str());
+        FakeApp voice("fakevoice", wav(660, 8), mic + "-in");  // talking the whole time
+        wait(1.5);
+        QVERIFY(rec.setMicrophoneOn(false, nullptr, &err));
+        QVERIFY(rec.status().microphone.muted);
+        wait(2.5);
+        QCOMPARE(rec.status().microphone.level, 0.f);
+        QVERIFY(rec.setMicrophoneOn(true, nullptr, &err));
+        QVERIFY(!rec.status().microphone.muted);
+        wait(2.0);
+        QVERIFY2(rec.stop(&err), err.c_str());
+        auto computer = decode(dir, Recorder::kComputerFile);
+        auto micPcm = decode(dir, Recorder::kMicrophoneFile);
+        auto slice = [&](double a, double b) {
+            return std::vector<float>(micPcm.begin() + long(a * 16000), micPcm.begin() + long(b * 16000));
+        };
+        // Heard before, silent while off, heard again after.
+        QVERIFY(toneEnergy(slice(0.4, 1.2), 660, 16000) > 1e-3);
+        QVERIFY(toneEnergy(slice(2.2, 3.6), 660, 16000) < 1e-7);
+        QVERIFY(toneEnergy(slice(4.8, 5.6), 660, 16000) > 1e-3);
+        QVERIFY(std::abs(double(computer.size()) - double(micPcm.size())) < 16000 * 0.4);
+    }
+
+    void microphoneTurnedOnLateLinesUp()
+    {
+        const QString dir = newDir("miclate");
+        Recorder rec(graph);
+        RecorderConfig cfg;
+        cfg.directory = dir.toStdString();
+        cfg.computer = SourceChoice{CaptureStream::Kind::DefaultOutput, "", "Entire computer"};
+        std::string err;
+        QVERIFY2(rec.start(cfg, &err), err.c_str());
+        QVERIFY(!rec.status().microphone.enabled);
+        FakeApp voice("fakevoice", wav(660, 6), mic + "-in");
+        wait(2.0);
+        const SourceChoice m{CaptureStream::Kind::InputDevice, mic.toStdString(), "Test mic"};
+        QVERIFY2(rec.setMicrophoneOn(true, &m, &err), err.c_str());
+        QVERIFY(rec.status().microphone.enabled);
+        wait(2.0);
+        QVERIFY2(rec.stop(&err), err.c_str());
+        auto computer = decode(dir, Recorder::kComputerFile);
+        auto micPcm = decode(dir, Recorder::kMicrophoneFile);
+        qInfo() << "computer" << computer.size() / 16000.0 << "s, microphone" << micPcm.size() / 16000.0 << "s";
+        QVERIFY(std::abs(double(computer.size()) - double(micPcm.size())) < 16000 * 0.4);
+        const std::vector<float> before(micPcm.begin(), micPcm.begin() + 16000 * 1.5);
+        const std::vector<float> after(micPcm.end() - 16000, micPcm.end());
+        QVERIFY(toneEnergy(before, 660, 16000) < 1e-7);
+        QVERIFY(toneEnergy(after, 660, 16000) > 1e-3);
+    }
+
     void pauseLeavesNoGapInTheFile()
     {
         const QString dir = newDir("pause");

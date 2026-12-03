@@ -21,6 +21,7 @@
 #include "ui/Widgets.h"
 
 #include <QApplication>
+#include <QDate>
 #include <QDesktopServices>
 #include <QUrl>
 #include <QCloseEvent>
@@ -177,6 +178,16 @@ MainWindow::MainWindow(AppContext ctx, QWidget *parent) : QMainWindow(parent), m
         steps->addWidget(c, 1);
     }
     hv->addLayout(steps);
+    // December and January: the year recap, one click away.
+    hv->addSpacing(14);
+    m_recapPromo = new QPushButton;
+    m_recapPromo->setObjectName("RecapPromo");
+    m_recapPromo->setIcon(icon("sparkles", Theme::color(Token::Accent)));
+    m_recapPromo->setIconSize({22, 22});
+    m_recapPromo->setCursor(Qt::PointingHandCursor);
+    m_recapPromo->hide();
+    connect(m_recapPromo, &QPushButton::clicked, this, &MainWindow::showRecap);
+    hv->addWidget(m_recapPromo);
     homeLayout->addWidget(box, 0, 0, Qt::AlignCenter);
     connect(start, &QPushButton::clicked, this, &MainWindow::showRecord);
 
@@ -195,7 +206,6 @@ MainWindow::MainWindow(AppContext ctx, QWidget *parent) : QMainWindow(parent), m
     connect(m_library, &LibraryView::settingsClicked, this, &MainWindow::showSettings);
     connect(m_library, &LibraryView::openMeeting, this, &MainWindow::showMeeting);
     connect(m_library, &LibraryView::tasksClicked, this, &MainWindow::showTasks);
-    connect(m_library, &LibraryView::recapClicked, this, &MainWindow::showRecap);
     connect(m_settings, &SettingsView::recapRequested, this, &MainWindow::showRecap);
     connect(m_library, &LibraryView::meetingRenamed, this, [this](const QString &id) {
         if (m_pages->currentWidget() == m_meeting && m_meeting->meetingId() == id)
@@ -335,6 +345,7 @@ void MainWindow::setupShortcuts()
         }
     });
     add(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P), [this] { m_record->togglePause(); });
+    add(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_M), [this] { m_record->toggleMicrophone(); });
     add(QKeySequence(Qt::CTRL | Qt::Key_F), [this] {
         if (m_pages->currentWidget() == m_meeting)
             m_meeting->findInTranscript();
@@ -400,6 +411,23 @@ void MainWindow::recordFrom(const QString &sourceKey, bool start)
         m_record->startOrStop();
 }
 
+void MainWindow::updateRecapPromo()
+{
+    const QDate today = QDate::currentDate();
+    bool show = false;
+    const int year = RecapView::defaultYear();
+    if (today.month() == 12 || today.month() == 1) {
+        int inYear = 0;
+        for (const auto &m : m_ctx.store->list())
+            inYear += m.created.toLocalTime().date().year() == year;
+        show = inYear >= 3;
+    }
+    m_recapPromo->setText(tr("Your %1, written down: hours, filler words and promises kept. See your year →").arg(year));
+    m_recapPromo->setVisible(show);
+}
+
+void MainWindow::toggleMicrophone() { m_record->toggleMicrophone(); }
+
 void MainWindow::showRecap()
 {
     m_library->select({});
@@ -429,6 +457,7 @@ void MainWindow::showHome()
     }
     m_meeting->closeMeeting();
     m_library->select({});
+    updateRecapPromo();
     m_pages->setCurrentWidget(m_home);
 }
 

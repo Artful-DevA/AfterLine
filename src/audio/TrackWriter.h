@@ -33,6 +33,9 @@ public:
         int bitrate = 40000;
         std::string title;
         double gapSeconds = 0.3;   // fill with silence after this long without data
+        // A track that joins a recording already under way starts with this
+        // much silence, so it lines up with the other track.
+        double startOffsetSeconds = 0;
     };
 
     TrackWriter() = default;
