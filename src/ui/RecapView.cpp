@@ -7,6 +7,9 @@
 #include "ui/Widgets.h"
 
 #include <QComboBox>
+#include <QTimer>
+#include <QGuiApplication>
+#include <QClipboard>
 #include <QFileDialog>
 #include <QFontDatabase>
 #include <QHBoxLayout>
@@ -16,6 +19,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QShortcut>
 #include <QStandardPaths>
 #include <QVBoxLayout>
@@ -43,6 +47,14 @@ QString count(int n, const QString &one, const QString &many)
     return (n == 1 ? one : many).arg(QLocale().toString(n));
 }
 
+// "9:05" or "9:05 AM", whatever the locale uses, without seconds.
+QString shortTime(const QTime &t)
+{
+    QString f = QLocale().timeFormat(QLocale::ShortFormat);
+    f.remove(QRegularExpression(R"([:.]ss)"));
+    return QLocale().toString(t, f);
+}
+
 QString hoursText(double minutes)
 {
     if (minutes < 90)
@@ -65,6 +77,7 @@ struct CardContent {
     QString accent;    // serif italic, in the accent colour
     QStringList body;  // plain lines
     QList<Bar> bars;
+    QList<double> months = {};  // a small chart, January to December (-1 = no data)
 };
 
 QList<CardContent> cardsFor(const Recap &r)
@@ -85,6 +98,20 @@ QList<CardContent> cardsFor(const Recap &r)
                               : QObject::tr("%1 on the record").arg(hoursText(r.minutes))},
                   {}});
 
+    // Where it started.
+    if (r.firstMeetingDate.isValid()) {
+        const int days = int(r.firstMeetingDate.daysTo(QDate::currentDate()));
+        CardContent c{QObject::tr("WHERE IT STARTED"), loc.toString(r.firstMeetingDate, "d MMMM yyyy"),
+                      QObject::tr("your first meeting with AfterLine"), {}, {}};
+        if (!r.firstMeetingTitle.isEmpty())
+            c.body << QObject::tr("It was “%1”.").arg(r.firstMeetingTitle);
+        if (days > 0)
+            c.body << QObject::tr("%1 since then, and %2.")
+                          .arg(count(days, QObject::tr("%1 day"), QObject::tr("%1 days")),
+                               count(r.meetingsSinceFirst, QObject::tr("%1 meeting"), QObject::tr("%1 meetings")));
+        cards.append(c);
+    }
+
     {
         CardContent c{QObject::tr("TIME"), hoursText(r.minutes), {}, {}, {}};
         if (r.busiestWeekday)
@@ -96,6 +123,26 @@ QList<CardContent> cardsFor(const Recap &r)
         if (!r.longestMeetingTitle.isEmpty())
             c.body << QObject::tr("Longest meeting: “%1”, %2.")
                           .arg(r.longestMeetingTitle, hoursText(r.longestMeetingMinutes));
+        cards.append(c);
+    }
+
+    // Words written down.
+    if (r.words > 0) {
+        CardContent c{QObject::tr("WORDS"), loc.toString(r.words), QObject::tr("words written down for you"), {}, {}};
+        const double novels = r.words / 80000.0;  // a typical novel
+        if (novels >= 1)
+            c.body << QObject::tr("About %1, if you had typed them yourself.")
+                          .arg(novels < 1.5 ? QObject::tr("a whole novel")
+                                            : QObject::tr("%1 novels").arg(int(std::lround(novels))));
+        else if (r.words >= 2000)
+            c.body << QObject::tr("About %1 pages you did not have to type.").arg(int(std::lround(r.words / 300.0)));
+        if (r.busiestMonth)
+            c.body << QObject::tr("Busiest month: %1, with %2.")
+                          .arg(loc.standaloneMonthName(r.busiestMonth),
+                               count(r.busiestMonthMeetings, QObject::tr("%1 meeting"), QObject::tr("%1 meetings")));
+        if (r.earliestStart.isValid() && r.latestEnd.isValid())
+            c.body << QObject::tr("Earliest start %1, latest finish %2.")
+                          .arg(shortTime(r.earliestStart), shortTime(r.latestEnd));
         cards.append(c);
     }
 
@@ -123,7 +170,7 @@ QList<CardContent> cardsFor(const Recap &r)
             c.big = QStringLiteral("“%1”").arg(r.fillers.first().first);
             c.accent = count(r.fillers.first().second, QObject::tr("%1 time"), QObject::tr("%1 times"));
             const int top = r.fillers.first().second;
-            for (int i = 1; i < std::min<int>(4, r.fillers.size()); ++i)  // the runners-up
+            for (int i = 1; i < std::min<int>(5, r.fillers.size()); ++i)  // the runners-up
                 c.bars << Bar{r.fillers[i].first, double(r.fillers[i].second) / top, loc.toString(r.fillers[i].second)};
             if (r.fillersPerMinute > 0) {
                 const double every = 1.0 / r.fillersPerMinute;
@@ -137,13 +184,43 @@ QList<CardContent> cardsFor(const Recap &r)
         cards.append(c);
     }
 
-    if (r.tasksMine > 0) {
+    // Filler words over the year: when, and in which meetings.
+    bool anyMonth = false;
+    for (double v : r.fillerRateByMonth)
+        anyMonth |= v >= 0;
+    if (r.fillerTotal > 0 && (anyMonth || !r.wordiestMeeting.isEmpty())) {
+        CardContent c{QObject::tr("FILLER WORDS, OVER THE YEAR"), {}, {}, {}, {}, {}};
+        if (r.hasFillerTrend && std::abs(r.fillerTrendPercent) < 5) {
+            c.big = QObject::tr("%1 / min").arg(loc.toString(r.fillersPerMinute, 'f', 1));
+            c.accent = QObject::tr("about the same all year");
+        } else if (r.hasFillerTrend) {
+            const int pct = int(std::lround(r.fillerTrendPercent));
+            c.big = QStringLiteral("%1%2%").arg(pct > 0 ? "+" : pct < 0 ? "−" : "").arg(std::abs(pct));
+            c.accent = pct < 0 ? QObject::tr("fewer in the second half of the year")
+                     : pct > 0 ? QObject::tr("more in the second half of the year")
+                               : QObject::tr("the same all year");
+        } else {
+            c.big = QObject::tr("%1 / min").arg(loc.toString(r.fillersPerMinute, 'f', 1));
+            c.accent = QObject::tr("while you were talking");
+        }
+        if (anyMonth)
+            c.months = r.fillerRateByMonth;
+        if (!r.cleanestMeeting.isEmpty())
+            c.body << QObject::tr("Cleanest: “%1”, %2 a minute.")
+                          .arg(r.cleanestMeeting, loc.toString(r.cleanestRate, 'f', 1));
+        if (!r.wordiestMeeting.isEmpty())
+            c.body << QObject::tr("Wordiest: “%1”, %2 a minute.")
+                          .arg(r.wordiestMeeting, loc.toString(r.wordiestRate, 'f', 1));
+        cards.append(c);
+    }
+
+    // A handful of tasks says little; from ten up it shows a habit.
+    if (r.tasksMine >= 10) {
         const int pct = int(std::lround(100.0 * r.tasksDone / r.tasksMine));
         cards.append({QObject::tr("PROMISES"), QStringLiteral("%1 / %2").arg(r.tasksDone).arg(r.tasksMine),
-                      QObject::tr("things you said you'd do, done"),
-                      {pct >= 80   ? QObject::tr("%1%. People can count on you.").arg(pct)
-                       : pct >= 50 ? QObject::tr("%1%. Not bad; My tasks has the rest.").arg(pct)
-                                   : QObject::tr("%1%. My tasks is waiting for you.").arg(pct)},
+                      QObject::tr("tasks from your meetings, ticked off"),
+                      {QObject::tr("Of the tasks assigned to you in this year's notes, %1% are ticked off in My "
+                                   "tasks.").arg(pct)},
                       {}});
     }
 
@@ -252,6 +329,33 @@ protected:
 
         QFont body = font();
         body.setPointSizeF(10.5);
+        if (!m_c.months.isEmpty()) {
+            double top = 0;
+            for (double v : m_c.months)
+                top = std::max(top, v);
+            const double chartH = 70, slot = width / 12.0;
+            QFont tiny = font();
+            tiny.setPointSizeF(8);
+            p.setFont(tiny);
+            const QLocale loc;
+            for (int i = 0; i < m_c.months.size() && i < 12; ++i) {
+                const double v = m_c.months[i];
+                const QRectF col(left + i * slot + 3, y, slot - 6, chartH);
+                p.setPen(Qt::NoPen);
+                if (v < 0 || top <= 0) {
+                    p.setBrush(Theme::color(Token::Border));
+                    p.drawRoundedRect(QRectF(col.left(), col.bottom() - 3, col.width(), 3), 1.5, 1.5);
+                } else {
+                    const double h = std::max(4.0, chartH * v / top);
+                    p.setBrush(accent);
+                    p.drawRoundedRect(QRectF(col.left(), col.bottom() - h, col.width(), h), 3, 3);
+                }
+                p.setPen(muted);
+                p.drawText(QRectF(col.left() - 3, col.bottom() + 4, slot, 14), Qt::AlignHCenter,
+                           loc.standaloneMonthName(i + 1, QLocale::NarrowFormat));
+            }
+            y += chartH + 30;
+        }
         for (const Bar &b : m_c.bars) {
             p.setFont(body);
             p.setPen(text);
@@ -332,9 +436,11 @@ RecapView::RecapView(AppContext ctx, QWidget *parent) : QWidget(parent), m_ctx(c
     m_next->setToolTip(tr("Next (→)"));
     m_dots = new QLabel;
     m_dots->setObjectName("Muted");
+    m_copy = new QPushButton(icon("copy"), tr("Copy image"));
+    m_copy->setToolTip(tr("Copy this card, to paste into a chat or a post"));
     m_save = new QPushButton(icon("download"), tr("Save image…"));
     m_save->setToolTip(tr("Save this card as a picture to share"));
-    for (auto *b : {m_prev, m_next, m_save})
+    for (auto *b : {m_prev, m_next, m_copy, m_save})
         b->setCursor(Qt::PointingHandCursor);
     nav->addWidget(m_prev);
     nav->addSpacing(8);
@@ -342,6 +448,7 @@ RecapView::RecapView(AppContext ctx, QWidget *parent) : QWidget(parent), m_ctx(c
     nav->addSpacing(8);
     nav->addWidget(m_next);
     nav->addSpacing(18);
+    nav->addWidget(m_copy);
     nav->addWidget(m_save);
     nav->addStretch();
     outer->addLayout(nav);
@@ -359,6 +466,11 @@ RecapView::RecapView(AppContext ctx, QWidget *parent) : QWidget(parent), m_ctx(c
     connect(m_prev, &QPushButton::clicked, this, [this] { go(-1); });
     connect(m_next, &QPushButton::clicked, this, [this] { go(1); });
     connect(m_save, &QPushButton::clicked, this, &RecapView::saveImage);
+    connect(m_copy, &QPushButton::clicked, this, [this] {
+        QGuiApplication::clipboard()->setPixmap(cardImage());
+        m_copy->setText(tr("Copied"));
+        QTimer::singleShot(2000, m_copy, [this] { m_copy->setText(tr("Copy image")); });
+    });
     connect(m_year, &QComboBox::activated, this, [this] { showYear(m_year->currentData().toInt()); });
 }
 
@@ -419,12 +531,17 @@ void RecapView::saveImage()
     const QString path = QFileDialog::getSaveFileName(this, tr("Save card as image"), suggested, tr("PNG image (*.png)"));
     if (path.isEmpty())
         return;
+    cardImage().save(path, "PNG");
+}
+
+QPixmap RecapView::cardImage() const
+{
     // Twice the size on screen, so it stays sharp when shared.
     QPixmap pix(m_card->size() * 2);
     pix.setDevicePixelRatio(2);
     pix.fill(Qt::transparent);
     m_card->render(&pix);
-    pix.save(path, "PNG");
+    return pix;
 }
 
 void RecapView::keyPressEvent(QKeyEvent *e)

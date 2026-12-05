@@ -422,7 +422,7 @@ void MainWindow::updateRecapPromo()
             inYear += m.created.toLocalTime().date().year() == year;
         show = inYear >= 3;
     }
-    m_recapPromo->setText(tr("Your %1, written down: hours, filler words and promises kept. See your year →").arg(year));
+    m_recapPromo->setText(tr("Your %1, written down: hours, words, filler words and more. See your year →").arg(year));
     m_recapPromo->setVisible(show);
 }
 

@@ -50,6 +50,10 @@ QList<QPair<QString, int>> countFillers(const QString &text)
         add("kind of", R"(\b(kind|sort) of\b(?=\s*[,.]|\s+(like|just|really)\b))");
         add("so yeah", R"(\bso,? yeah\b)");
         add("honestly", R"(\bhonestly\b)");
+        add("okay so", R"(\bok(ay)?,? so\b)");
+        add("I guess", R"(\bI guess\b)");
+        add("right?", R"(\bright\?)");
+        add("well", R"((^|[.!?]\s+)well,)");
         return p;
     }();
     QHash<QString, int> counts;
@@ -70,9 +74,19 @@ Recap computeRecap(const MeetingStore &store, int year)
     QHash<int, double> weekday;
     QHash<QDate, double> perDay;
     QHash<QString, int> sources, folders, fillers;
+    double monthSpoke[12] = {}, monthFillers[12] = {};
+    bool firstMeeting = true;
     QStringList ids;
+    int perMonth[12] = {};
     for (const MeetingInfo &m : store.list()) {
         const QDateTime local = m.created.toLocalTime();
+        if (m.state != "recording" && m.duration >= 30) {
+            r.meetingsSinceFirst++;
+            if (!r.firstMeetingDate.isValid() || local.date() < r.firstMeetingDate) {
+                r.firstMeetingDate = local.date();
+                r.firstMeetingTitle = m.title;
+            }
+        }
         if (local.date().year() != year || m.state == "recording" || m.duration < 30)
             continue;
         ids << m.id;
@@ -85,6 +99,12 @@ Recap computeRecap(const MeetingStore &store, int year)
             r.longestMeetingMinutes = minutes;
             r.longestMeetingTitle = m.title;
         }
+        perMonth[local.date().month() - 1]++;
+        const QTime start = local.time(), end = local.addSecs(qint64(m.duration)).time();
+        if (!r.earliestStart.isValid() || start < r.earliestStart)
+            r.earliestStart = start;
+        if (local.addSecs(qint64(m.duration)).date() == local.date() && (!r.latestEnd.isValid() || end > r.latestEnd))
+            r.latestEnd = end;
         if (!m.sourceLabel.isEmpty())
             sources[m.sourceLabel]++;
         if (!m.folder.isEmpty())
@@ -93,17 +113,56 @@ Recap computeRecap(const MeetingStore &store, int year)
         Transcript t;
         if (!m.hasTranscript() || !t.load(m.path("transcript.json")))
             continue;
+        double meetingSpoke = 0;
+        int meetingFillers = 0;
         for (const auto &s : t.segments) {
             const double len = std::max(0.0, s.end - s.start) / 60.0;
+            r.words += s.text.split(QChar(' '), Qt::SkipEmptyParts).size();
             if (s.source == "microphone") {
                 r.youSpokeMinutes += len;
-                for (const auto &[word, n] : countFillers(s.text))
+                meetingSpoke += len;
+                for (const auto &[word, n] : countFillers(s.text)) {
                     fillers[word] += n;
+                    meetingFillers += n;
+                }
             } else {
                 r.othersSpokeMinutes += len;
             }
         }
+        const int month = local.date().month() - 1;
+        monthSpoke[month] += meetingSpoke;
+        monthFillers[month] += meetingFillers;
+        if (meetingSpoke >= 2) {
+            const double rate = meetingFillers / meetingSpoke;
+            if (firstMeeting || rate < r.cleanestRate) {
+                r.cleanestRate = rate;
+                r.cleanestMeeting = m.title;
+            }
+            if (firstMeeting || rate > r.wordiestRate) {
+                r.wordiestRate = rate;
+                r.wordiestMeeting = m.title;
+            }
+            firstMeeting = false;
+        }
     }
+    for (int i = 0; i < 12; ++i)
+        if (perMonth[i] > r.busiestMonthMeetings) {
+            r.busiestMonthMeetings = perMonth[i];
+            r.busiestMonth = i + 1;
+        }
+    double halfSpoke[2] = {}, halfFillers[2] = {};
+    for (int i = 0; i < 12; ++i) {
+        r.fillerRateByMonth << (monthSpoke[i] >= 3 ? monthFillers[i] / monthSpoke[i] : -1.0);
+        halfSpoke[i / 6] += monthSpoke[i];
+        halfFillers[i / 6] += monthFillers[i];
+    }
+    if (halfSpoke[0] >= 10 && halfSpoke[1] >= 10 && halfFillers[0] > 0) {
+        const double before = halfFillers[0] / halfSpoke[0], after = halfFillers[1] / halfSpoke[1];
+        r.hasFillerTrend = true;
+        r.fillerTrendPercent = 100.0 * (after - before) / before;
+    }
+    if (r.cleanestMeeting == r.wordiestMeeting)
+        r.cleanestMeeting.clear(), r.wordiestMeeting.clear();
     if (r.meetings == 0)
         return r;
 

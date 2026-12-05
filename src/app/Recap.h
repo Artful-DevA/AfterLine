@@ -30,11 +30,32 @@ struct Recap {
     QList<QPair<QString, int>> fillers;
     int fillerTotal = 0;
     double fillersPerMinute = 0;  // per minute of your own speech
+    // Per month (index 0 = January): fillers per minute you talked; -1 when
+    // you said too little that month to tell.
+    QList<double> fillerRateByMonth;
+    // First half of the year against the second: the change in rate, in
+    // percent (negative = fewer). Only when both halves have enough talking.
+    bool hasFillerTrend = false;
+    double fillerTrendPercent = 0;
+    // Meetings where you talked at least 2 minutes: the lowest and highest
+    // rate of filler words.
+    QString cleanestMeeting, wordiestMeeting;
+    double cleanestRate = 0, wordiestRate = 0;
     // Tasks assigned to you in that year's meetings.
     int tasksMine = 0;
     int tasksDone = 0;
     // Where meetings happened ("Zoom", "Firefox", ...), most used first.
     QList<QPair<QString, int>> sources;
+    // Since the very first meeting (all years).
+    QDate firstMeetingDate;
+    QString firstMeetingTitle;
+    int meetingsSinceFirst = 0;
+    // Words transcribed this year (everyone's), busiest month (1-12) and the
+    // earliest start and latest end of a meeting in the day.
+    qint64 words = 0;
+    int busiestMonth = 0;
+    int busiestMonthMeetings = 0;
+    QTime earliestStart, latestEnd;
     QString topFolder;
     int topFolderMeetings = 0;
 

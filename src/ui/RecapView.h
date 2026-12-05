@@ -34,6 +34,7 @@ protected:
 private:
     void go(int delta);
     void saveImage();
+    QPixmap cardImage() const;
     void updateNav();
 
     AppContext m_ctx;
@@ -42,7 +43,7 @@ private:
     QComboBox *m_year;
     RecapCard *m_card;
     QLabel *m_dots;
-    QPushButton *m_prev, *m_next, *m_save;
+    QPushButton *m_prev, *m_next, *m_copy, *m_save;
 };
 
 }  // namespace afterline::ui
