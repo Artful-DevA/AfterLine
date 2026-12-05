@@ -178,7 +178,8 @@ ws ::= [ \t\n]{0,8}
 
 QString extractionGrammar()
 {
-    return QString(R"(root ::= "{" ws "\"summary\":" ws string "," ws "\"key_points\":" ws points "," ws "\"decisions\":" ws points "," ws "\"action_items\":" ws actions "," ws "\"open_questions\":" ws points "," ws "\"dates\":" ws dates ws "}"
+    return QString(R"(root ::= "{" ws "\"summary\":" ws string "," ws "\"key_points\":" ws keypoints "," ws "\"decisions\":" ws points "," ws "\"action_items\":" ws actions "," ws "\"open_questions\":" ws points "," ws "\"dates\":" ws dates ws "}"
+keypoints ::= "[" ws ( point ( "," ws point ){0,23} )? ws "]"
 points ::= "[" ws ( point ( "," ws point ){0,7} )? ws "]"
 point ::= "{" ws "\"text\":" ws string "," ws "\"sources\":" ws ids ws "}"
 actions ::= "[" ws ( action ( "," ws action ){0,9} )? ws "]"
@@ -206,6 +207,9 @@ QString extractionSystemPrompt(const QString &languageCode)
         "Rules:\n"
         "- Use only what is said in the transcript. Never invent names, tasks, decisions, dates or deadlines.\n"
         "- Every item must cite the line numbers that support it in \"sources\".\n"
+        "- key_points: every point worth knowing, each a specific, self-contained statement that keeps the "
+        "numbers, names, examples, reasons and advice (\"Missed handoffs cost an $8,000 late-delivery penalty "
+        "last month\", not \"Handoffs were discussed\").\n"
         "- Empty lists are correct when the transcript has nothing of that kind. Do not fill lists for the sake of it.\n"
         "- decisions: only things the participants clearly agreed on or decided.\n"
         "- action_items: follow-ups for after the meeting that someone taking part agreed to do or was asked "
@@ -337,7 +341,7 @@ QString synthesisGrammar()
     QStringList types;
     for (const auto &t : meetingTypes())
         types << "\"\\\"" + t + "\\\"\"";
-    return QString(R"(root ::= "{" ws "\"meeting_type\":" ws type "," ws "\"title\":" ws string "," ws "\"gist\":" ws string "," ws "\"essentials\":" ws essentials "," ws "\"themes\":" ws themes ws "}"
+    return QString(R"(root ::= "{" ws "\"who\":" ws string "," ws "\"meeting_type\":" ws type "," ws "\"title\":" ws string "," ws "\"gist\":" ws string "," ws "\"essentials\":" ws essentials "," ws "\"themes\":" ws themes ws "}"
 type ::= %1
 essentials ::= "[" ws point ( "," ws point ){0,4} ws "]"
 themes ::= "[" ws theme ( "," ws theme ){0,6} ws "]"
@@ -356,12 +360,19 @@ QString synthesisSystemPrompt(const QString &languageCode)
         "an id (K = point, D = decision, A = action item, Q = open question, T = date). You never see the "
         "transcript: use only these facts, and cite the ids each sentence rests on in \"refs\".\n"
         "Steps:\n"
-        "1. meeting_type: what kind of conversation this was.\n"
+        "0. who: one sentence on who took part and in what role (\"Dana, head of operations at Brightline, "
+        "and you, offering AfterLine\"), from the facts.\n"
+        "1. meeting_type: what kind of conversation this was, judged from who took part. Signs: someone offers a product or service and "
+        "the other side describes their needs, budget or buying process = sales_call; an existing customer "
+        "raising issues or giving feedback = customer_call; one person presenting to an audience = lecture or "
+        "webinar; colleagues coordinating their own work = team_meeting, planning or status_update; two people "
+        "about one person's work and growth = one_on_one.\n"
         "2. title: at most 6 words naming the topic (not the words meeting, summary, notes or call).\n"
-        "3. gist: one sentence a busy person reads first: what this was and what came out of it.\n"
+        "3. gist: one short sentence (at most 30 words) a busy person reads first: what this was and what "
+        "came out of it.\n"
         "4. essentials: the 3 to 5 things most worth remembering weeks from now, most important first. Prefer "
         "outcomes, decisions, surprising facts, numbers and commitments over background.\n"
-        "5. themes: group ALL the K facts into 3 to 7 themes with short, specific headings (\"Pricing "
+        "5. themes: group ALL the K facts, including those used in the essentials, into 3 to 7 themes with short, specific headings (\"Pricing "
         "objections\", \"Q3 hiring plan\"; never \"Discussion\" or \"Other\"). Order themes by importance. In "
         "each theme, write points that merge facts saying the same thing into one point citing all of them. "
         "Keep every concrete detail: names, numbers, examples, reasons, frameworks, advice. Do not shorten "
@@ -376,7 +387,13 @@ QString synthesisSystemPrompt(const QString &languageCode)
         "- lectures and webinars: core concepts, frameworks, examples and figures, takeaways to apply.\n"
         "Write like a sharp colleague taking notes for a friend: natural, specific sentences. Not \"The speaker "
         "discussed X\" but what was actually said about X. Keep who said what when the facts name people; "
-        "\"You\" is the person who recorded. Write in %1.")
+        "\"You\" is the person who recorded.\n"
+        "Accuracy comes first:\n"
+        "- Keep quantities exactly as stated: \"some\" stays \"some\", never \"most\"; numbers stay as said.\n"
+        "- When you merge facts, do not invent a cause or link between them that the facts do not state.\n"
+        "- No judgments the facts do not contain: no \"critical\", \"significant\", \"the only option\", "
+        "\"key\" unless someone said so.\n"
+        "Write in %1.")
         .arg(languageName(languageCode));
 }
 
@@ -424,13 +441,40 @@ QString synthesisUserPrompt(const QString &title, const QJsonObject &merged, QHa
     return text + "\nWrite the notes as JSON.";
 }
 
+// Intensifiers a small model likes to add: removed unless the facts used them.
+QString dropUnsupportedIntensifiers(QString text, const QString &facts)
+{
+    static const QRegularExpression words(R"(\b(critical|crucial|significant|severe|major|key)\s+)",
+                                          QRegularExpression::CaseInsensitiveOption);
+    QString out;
+    int last = 0;
+    auto it = words.globalMatch(text);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        out += text.mid(last, m.capturedStart() - last);
+        if (facts.contains(m.captured(1), Qt::CaseInsensitive))
+            out += m.captured(0);
+        last = m.capturedEnd();
+    }
+    out += text.mid(last);
+    if (!out.isEmpty() && !text.isEmpty() && text.at(0).isUpper())
+        out[0] = out.at(0).toUpper();
+    return out;
+}
+
 QJsonObject validateSynthesis(const QJsonObject &raw, const QHash<QString, QJsonObject> &refs)
 {
+    QString allFacts;
+    for (const auto &f : refs)
+        allFacts += f["text"].toString() + ' ' + f["task"].toString() + '\n';
     QSet<QString> cited;
     // A point survives only with at least one real fact behind it; its
     // citations become the facts' transcript lines.
     auto resolve = [&](const QJsonObject &p, QJsonObject *out) {
-        const QString text = p["text"].toString().trimmed();
+        QString facts;
+        for (const auto r : p["refs"].toArray())
+            facts += refs.value(r.toString())["text"].toString() + ' ' + refs.value(r.toString())["task"].toString();
+        const QString text = dropUnsupportedIntensifiers(p["text"].toString().trimmed(), facts);
         if (text.isEmpty())
             return false;
         QJsonArray ids, sources;
@@ -473,8 +517,9 @@ QJsonObject validateSynthesis(const QJsonObject &raw, const QHash<QString, QJson
     QJsonObject out;
     const QString type = raw["meeting_type"].toString();
     out["meeting_type"] = meetingTypes().contains(type) ? type : QStringLiteral("other");
+    out["who"] = raw["who"].toString().trimmed();
     out["title"] = raw["title"].toString().trimmed();
-    out["gist"] = raw["gist"].toString().trimmed();
+    out["gist"] = dropUnsupportedIntensifiers(raw["gist"].toString().trimmed(), allFacts);
     QJsonArray essentials;
     for (const auto v : raw["essentials"].toArray()) {
         QJsonObject p;
@@ -482,7 +527,8 @@ QJsonObject validateSynthesis(const QJsonObject &raw, const QHash<QString, QJson
             essentials.append(p);
     }
     out["essentials"] = essentials;
-    cited.clear();  // coverage is about the themes, not the essentials
+    // Facts the essentials state are not lost; the themes need not repeat
+    // them under "Also discussed".
 
     QJsonArray themes;
     for (const auto v : raw["themes"].toArray()) {
@@ -494,6 +540,29 @@ QJsonObject validateSynthesis(const QJsonObject &raw, const QHash<QString, QJson
             if (resolve(pv.toObject(), &p))
                 points.append(p);
         }
+        // A point resting only on facts another point under the same heading
+        // already covers repeats it.
+        auto idSet = [](const QJsonObject &p) {
+            QSet<QString> ids;
+            for (const auto x : p["refs"].toArray())
+                ids.insert(x.toString());
+            return ids;
+        };
+        QJsonArray distinct;
+        for (int i = 0; i < points.size(); ++i) {
+            const QSet<QString> mine = idSet(points[i].toObject());
+            bool covered = false;
+            for (int j = 0; j < points.size() && !covered; ++j) {
+                if (i == j)
+                    continue;
+                const QSet<QString> other = idSet(points[j].toObject());
+                // Equal sets: keep the first; a strict subset: drop it.
+                covered = other.contains(mine) && (other.size() > mine.size() || j < i);
+            }
+            if (!covered)
+                distinct.append(points[i]);
+        }
+        points = distinct;
         if (heading.isEmpty() || points.isEmpty())
             continue;
         themes.append(QJsonObject{{"heading", heading}, {"points", points}});

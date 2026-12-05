@@ -182,7 +182,9 @@ private Q_SLOTS:
                 QJsonObject{{"heading", "Budget and buying process"}, {"points", QJsonArray{
                     // Two facts saying the same thing, merged into one point.
                     QJsonObject{{"text", "Priya (CFO) will judge it on cost per seat; $15 per user per month is budgeted."},
-                                {"refs", QJsonArray{"K1", "K3", "K2"}}}}}},
+                                {"refs", QJsonArray{"K1", "K3", "K2"}}},
+                    // Says nothing the point above does not: dropped.
+                    QJsonObject{{"text", "The budget is $15."}, {"refs", QJsonArray{"K1"}}}}}},
                 QJsonObject{{"heading", "Empty"}, {"points", QJsonArray{}}},
             }},
         };
@@ -194,6 +196,7 @@ private Q_SLOTS:
         QCOMPARE(e["start"].toDouble(), 110.0);
         const QJsonArray themes = out["themes"].toArray();
         QCOMPARE(themes.size(), 2);  // the real one, plus what no theme covered
+        QCOMPARE(themes[0].toObject()["points"].toArray().size(), 1);  // the repeat is gone
         const QJsonObject merged0 = themes[0].toObject()["points"].toArray()[0].toObject();
         QCOMPARE(merged0["times"].toArray(), (QJsonArray{110.0, 120.0, 121.0}));
         // K4 was in no theme: kept, unchanged, under "Also discussed".
@@ -202,6 +205,13 @@ private Q_SLOTS:
         QCOMPARE(rest["points"].toArray().size(), 1);
         QCOMPARE(rest["points"].toArray()[0].toObject()["text"].toString(), QString("Old thin clients have 4 GB of memory"));
         QCOMPARE(out["uncited_points"].toInt(), 1);
+        // Intensifiers nobody said are removed; ones the facts use stay.
+        const QJsonObject loud = notes::validateSynthesis(
+            QJsonObject{{"gist", "A critical gap in budgeting."},
+                        {"essentials", QJsonArray{QJsonObject{{"text", "Significant budget of 15 dollars."}, {"refs", QJsonArray{"K1"}}}}}},
+            refs);
+        QCOMPARE(loud["gist"].toString(), QString("A gap in budgeting."));
+        QCOMPARE(loud["essentials"].toArray()[0].toObject()["text"].toString(), QString("Budget of 15 dollars."));
         // An unknown type is not trusted.
         QCOMPARE(notes::validateSynthesis(QJsonObject{{"meeting_type", "party"}}, refs)["meeting_type"].toString(),
                  QString("other"));

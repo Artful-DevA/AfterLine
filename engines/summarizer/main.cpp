@@ -386,7 +386,7 @@ int main(int argc, char **argv)
     }
     const bool synthesised = !synthesis["themes"].toArray().isEmpty() && !synthesis["essentials"].toArray().isEmpty();
     if (synthesised) {
-        for (const char *key : {"meeting_type", "gist", "essentials", "themes"})
+        for (const char *key : {"who", "meeting_type", "gist", "essentials", "themes"})
             merged[key] = synthesis[key];
         merged["title"] = synthesis["title"].toString();
         merged["summary"] = synthesis["gist"].toString();
