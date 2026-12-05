@@ -66,6 +66,15 @@
     <id>io.github.AfterLine</id>
   </replaces>
   <releases>
+    <release version="0.2.5" date="2026-12-05">
+      <description>
+        <p>Meeting notes you want to reread: the kind of meeting is recognised,
+        the essentials come first, points are grouped under meaningful headings
+        with repeats merged, and the full timestamped detail is one click away.
+        The year recap gains where it started, words written down and filler
+        words through the year, judged by context, with your own filler words.</p>
+      </description>
+    </release>
     <release version="0.2.4" date="2026-12-05">
       <description>
         <p>Turn your microphone off and on during a recording, rename meetings,

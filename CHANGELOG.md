@@ -6,6 +6,8 @@ All notable changes to AfterLine are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-05
+
 ### Changed
 - The year recap invitation on the home screen (December and January) is a bold banner.
 - Meeting notes are layered and organised. A new pass, on top of the unchanged extraction, recognises the kind of meeting (sales call, lecture, one-on-one, ...) and writes a one-line gist, the 3-5 essentials, and the notes grouped under meaningful headings, with repeated points merged. Decisions, next steps, open questions and dates appear only when there are any. The full detailed notes, in order and timestamped, are one click away. Every point still links to the moment(s) it was said; nothing the extraction found is dropped.
