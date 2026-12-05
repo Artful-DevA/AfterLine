@@ -182,9 +182,38 @@ MainWindow::MainWindow(AppContext ctx, QWidget *parent) : QMainWindow(parent), m
     hv->addSpacing(14);
     m_recapPromo = new QPushButton;
     m_recapPromo->setObjectName("RecapPromo");
-    m_recapPromo->setIcon(icon("sparkles", Theme::color(Token::Accent)));
-    m_recapPromo->setIconSize({22, 22});
     m_recapPromo->setCursor(Qt::PointingHandCursor);
+    m_recapPromo->setAccessibleName(tr("Open your year recap"));
+    {
+        auto *row = new QHBoxLayout(m_recapPromo);
+        row->setContentsMargins(22, 16, 18, 16);
+        row->setSpacing(16);
+        auto *spark = new QLabel;
+        spark->setPixmap(icon("sparkles", Theme::color(Token::OnAccent)).pixmap(30, 30));
+        auto *text = new QVBoxLayout;
+        text->setSpacing(2);
+        m_recapPromoTitle = new QLabel;
+        m_recapPromoTitle->setObjectName("RecapPromoTitle");
+        QFont serif(recapSerifFamily());
+        serif.setPixelSize(26);
+        m_recapPromoTitle->setFont(serif);
+        auto *sub = new QLabel(tr("Hours, words, your filler words, talking vs listening and more."));
+        sub->setObjectName("RecapPromoText");
+        sub->setWordWrap(true);
+        text->addWidget(m_recapPromoTitle);
+        text->addWidget(sub);
+        auto *pill = new QLabel(tr("See your year →"));
+        pill->setObjectName("RecapPromoPill");
+        for (QWidget *w : {static_cast<QWidget *>(spark), static_cast<QWidget *>(m_recapPromoTitle),
+                           static_cast<QWidget *>(sub), static_cast<QWidget *>(pill)})
+            w->setAttribute(Qt::WA_TransparentForMouseEvents);
+        row->addWidget(spark, 0, Qt::AlignVCenter);
+        row->addLayout(text, 1);
+        row->addWidget(pill, 0, Qt::AlignVCenter);
+        // A button does not grow with its layout on its own.
+        m_recapPromo->setMinimumHeight(row->sizeHint().height() + 12);
+        m_recapPromo->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
+    }
     m_recapPromo->hide();
     connect(m_recapPromo, &QPushButton::clicked, this, &MainWindow::showRecap);
     hv->addWidget(m_recapPromo);
@@ -422,7 +451,7 @@ void MainWindow::updateRecapPromo()
             inYear += m.created.toLocalTime().date().year() == year;
         show = inYear >= 3;
     }
-    m_recapPromo->setText(tr("Your %1, written down: hours, words, filler words and more. See your year →").arg(year));
+    m_recapPromoTitle->setText(tr("Your %1, written down").arg(year));
     m_recapPromo->setVisible(show);
 }
 

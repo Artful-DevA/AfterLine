@@ -8,6 +8,7 @@
 #include <QList>
 #include <QPair>
 #include <QString>
+#include <QStringList>
 
 namespace afterline {
 
@@ -62,8 +63,10 @@ struct Recap {
     bool isEmpty() const { return meetings == 0; }
 };
 
-Recap computeRecap(const MeetingStore &store, int year);
-// Filler words and phrases in a piece of text, e.g. {"like": 3, "you know": 1}.
-QList<QPair<QString, int>> countFillers(const QString &text);
+// `ownFillers`: words or phrases the person added; they count every time.
+Recap computeRecap(const MeetingStore &store, int year, const QStringList &ownFillers = {});
+// Filler words and phrases used as padding in a piece of text, judged from
+// context (see Recap.cpp), e.g. {"like": 3, "you know": 1}.
+QList<QPair<QString, int>> countFillers(const QString &text, const QStringList &ownWords = {});
 
 }  // namespace afterline

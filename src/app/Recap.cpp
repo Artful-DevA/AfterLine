@@ -29,45 +29,115 @@ QList<QPair<QString, int>> ranked(const QHash<K, int> &counts)
 
 }  // namespace
 
-QList<QPair<QString, int>> countFillers(const QString &text)
+QList<QPair<QString, int>> countFillers(const QString &text, const QStringList &ownWords)
 {
-    // Speech recognition drops many "um"s and "uh"s, but keeps these. "like"
-    // only counts where it is clearly filler ("it was, like, huge"; "like,
-    // honestly"), not "I like it" or "looks like rain".
-    static const QList<QPair<QString, QRegularExpression>> patterns = [] {
-        QList<QPair<QString, QRegularExpression>> p;
-        auto add = [&p](const char *name, const char *re) {
-            p.append({name, QRegularExpression(re, QRegularExpression::CaseInsensitiveOption)});
+    // A word only counts when it is clearly padding, judged from where it
+    // sits: "um"/"uh" always; others when set off by commas mid-sentence
+    // ("it was, like, hard"), piled up against another filler ("so basically,
+    // um,"), repeated back to back, or "Like," opening a sentence. Anywhere
+    // else the word is taken to mean something (contrast, emphasis,
+    // uncertainty, approximation, a transition, a question) and is not
+    // counted: when in doubt, it is not a filler.
+    struct Kind { QString name; QRegularExpression re; bool always; };
+    static const QList<Kind> kinds = [] {
+        QList<Kind> k;
+        auto add = [&k](const char *name, const char *re, bool always = false) {
+            k.append({name, QRegularExpression(re, QRegularExpression::CaseInsensitiveOption), always});
         };
-        add("um", R"(\b(um+|umm+|erm+)\b)");
-        add("uh", R"(\b(uh+|uhm+|er)\b)");
-        add("like", R"((^|[,.!?]\s*)like\s*,|,\s*like\s*,|\b(was|is|it's|just|so|and)\s+like\b(?!\s+(a|an|the|this|that|it|to)\b))");
-        add("you know", R"(\byou know\b(?!\s+(what|how|why|where|when|who|that|if|the|it)\b))");
+        add("um", R"(\b(um+|umm+|erm+)\b)", true);
+        add("uh", R"(\b(uh+|uhm+)\b)", true);
+        add("like", R"(\blike\b)");
+        add("you know", R"(\byou know\b)");
         add("I mean", R"(\bI mean\b)");
         add("basically", R"(\bbasically\b)");
         add("literally", R"(\bliterally\b)");
         add("actually", R"(\bactually\b)");
-        add("kind of", R"(\b(kind|sort) of\b(?=\s*[,.]|\s+(like|just|really)\b))");
-        add("so yeah", R"(\bso,? yeah\b)");
         add("honestly", R"(\bhonestly\b)");
-        add("okay so", R"(\bok(ay)?,? so\b)");
+        add("kind of", R"(\b(kind|sort) of\b)");
         add("I guess", R"(\bI guess\b)");
-        add("right?", R"(\bright\?)");
-        add("well", R"((^|[.!?]\s+)well,)");
-        return p;
+        add("so yeah", R"(\bso,? yeah\b)");
+        return k;
     }();
+    struct Hit { int start, end; QString name; bool always; bool own; };
     QHash<QString, int> counts;
-    for (const auto &[name, re] : patterns) {
-        auto it = re.globalMatch(text);
-        while (it.hasNext()) {
-            it.next();
-            counts[name]++;
+    static const QRegularExpression sentenceEnd(R"([.!?]+)");
+    static const QRegularExpression onlyJoin(R"(^[\s,;]*$)");
+    static const QRegularExpression knowNotFiller(R"(\b(do|did|does|don't|didn't|if|as|you)\s*$)",
+                                                  QRegularExpression::CaseInsensitiveOption);
+    int from = 0;
+    while (from < text.size()) {
+        const auto end = sentenceEnd.match(text, from);
+        const int stop = end.hasMatch() ? end.capturedEnd() : int(text.size());
+        const QString sentence = text.mid(from, stop - from);
+        from = stop;
+
+        QList<Hit> hits;
+        for (const auto &k : kinds) {
+            auto it = k.re.globalMatch(sentence);
+            while (it.hasNext()) {
+                const auto m = it.next();
+                if (k.name == "you know" && knowNotFiller.match(sentence.left(int(m.capturedStart()))).hasMatch())
+                    continue;  // "do you know", "as you know", "if you know"
+                hits.append({int(m.capturedStart()), int(m.capturedEnd()), k.name, k.always, false});
+            }
+        }
+        for (const QString &w : ownWords) {
+            const QString word = w.trimmed();
+            if (word.isEmpty())
+                continue;
+            const QRegularExpression re("\\b" + QRegularExpression::escape(word) + "\\b",
+                                        QRegularExpression::CaseInsensitiveOption);
+            auto it = re.globalMatch(sentence);
+            while (it.hasNext()) {
+                const auto m = it.next();
+                hits.append({int(m.capturedStart()), int(m.capturedEnd()), word.toLower(), true, true});
+            }
+        }
+        std::sort(hits.begin(), hits.end(), [](const Hit &a, const Hit &b) { return a.start < b.start; });
+        // Overlaps ("kind of" inside an own word, ...): keep the first.
+        QList<Hit> clean;
+        for (const Hit &h : hits)
+            if (clean.isEmpty() || h.start >= clean.last().end)
+                clean.append(h);
+
+        auto before = [&](const Hit &h) { return sentence.left(h.start); };
+        auto after = [&](const Hit &h) { return sentence.mid(h.end); };
+        for (int i = 0; i < clean.size(); ++i) {
+            const Hit &h = clean[i];
+            bool counts_ = h.always;
+            const QString pre = before(h), post = after(h);
+            const bool atStart = pre.trimmed().isEmpty();
+            const bool commaBefore = pre.trimmed().endsWith(',');
+            const bool commaAfter = post.startsWith(',') || post.trimmed().startsWith(',');
+            // Set off by commas in the middle of a sentence.
+            if (!counts_ && !atStart && commaBefore && commaAfter)
+                counts_ = true;
+            // "Like," opening a sentence.
+            if (!counts_ && atStart && h.name == "like" && commaAfter)
+                counts_ = true;
+            // Piled up against another filler, or repeated back to back.
+            // Joined by a comma ("basically, um,"), or right next to each other
+            // when one is "um"/"uh" or it is the same word twice. Not "kind of
+            // like a car", which is a comparison.
+            auto joined = [&](int a, int b) {
+                const QString gap = sentence.mid(clean[a].end, clean[b].start - clean[a].end);
+                if (!onlyJoin.match(gap).hasMatch())
+                    return false;
+                return gap.contains(',') || (clean[a].always && !clean[a].own) ||
+                       (clean[b].always && !clean[b].own) || clean[a].name == clean[b].name;
+            };
+            if (!counts_ && i > 0 && joined(i - 1, i))
+                counts_ = true;
+            if (!counts_ && i + 1 < clean.size() && joined(i, i + 1))
+                counts_ = true;
+            if (counts_)
+                counts[h.name]++;
         }
     }
     return ranked(counts);
 }
 
-Recap computeRecap(const MeetingStore &store, int year)
+Recap computeRecap(const MeetingStore &store, int year, const QStringList &ownFillers)
 {
     Recap r;
     r.year = year;
@@ -121,7 +191,7 @@ Recap computeRecap(const MeetingStore &store, int year)
             if (s.source == "microphone") {
                 r.youSpokeMinutes += len;
                 meetingSpoke += len;
-                for (const auto &[word, n] : countFillers(s.text)) {
+                for (const auto &[word, n] : countFillers(s.text, ownFillers)) {
                     fillers[word] += n;
                     meetingFillers += n;
                 }

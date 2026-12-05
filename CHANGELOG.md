@@ -7,9 +7,10 @@ All notable changes to AfterLine are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- The year recap invitation on the home screen (December and January) is a bold banner.
 - Meeting notes are layered and organised. A new pass, on top of the unchanged extraction, recognises the kind of meeting (sales call, lecture, one-on-one, ...) and writes a one-line gist, the 3-5 essentials, and the notes grouped under meaningful headings, with repeated points merged. Decisions, next steps, open questions and dates appear only when there are any. The full detailed notes, in order and timestamped, are one click away. Every point still links to the moment(s) it was said; nothing the extraction found is dropped.
 - More detail is kept from each part of a meeting (up to 24 points instead of 8).
-- Year recap: "Where it started" (your first meeting with AfterLine and the days since), "Words" (words written down, busiest month, earliest and latest meeting), and a second filler-words card (month by month, the trend through the year, your cleanest and wordiest meeting). More filler words are recognised ("okay so", "I guess", "right?", "well,"). Cards can be copied to the clipboard as well as saved. The tasks card only appears with 10 or more of your tasks and says what it counts.
+- Year recap: "Where it started" (your first meeting with AfterLine and the days since), "Words" (words written down, busiest month, earliest and latest meeting), and a second filler-words card (month by month, the trend through the year, your cleanest and wordiest meeting). Filler words are judged by context: they only count as padding (set off by commas, piled up with other fillers, repeated, or "Like," opening a sentence), never when they carry meaning ("I like it", "I actually disagree", "as you know"); "um" and "uh" always count. Add your own filler words in Settings; they count every time. Cards can be copied to the clipboard as well as saved. The tasks card only appears with 10 or more of your tasks and says what it counts.
 
 ## [0.2.4] - 2026-12-05
 

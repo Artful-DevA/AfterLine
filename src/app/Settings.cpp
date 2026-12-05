@@ -40,6 +40,8 @@ bool Settings::checkForUpdates() const { return m_s.value("updates/check", true)
 void Settings::setCheckForUpdates(bool on) { m_s.setValue("updates/check", on); }
 QString Settings::skippedVersion() const { return m_s.value("updates/skipped").toString(); }
 void Settings::setSkippedVersion(const QString &v) { m_s.setValue("updates/skipped", v); }
+QStringList Settings::ownFillerWords() const { return m_s.value("recap/ownFillers").toStringList(); }
+void Settings::setOwnFillerWords(const QStringList &words) { m_s.setValue("recap/ownFillers", words); }
 bool Settings::suggestRecording() const { return m_s.value("recording/suggest", false).toBool(); }
 void Settings::setSuggestRecording(bool on) { m_s.setValue("recording/suggest", on); }
 bool Settings::liveTranscript() const { return m_s.value("processing/liveTranscript", true).toBool(); }

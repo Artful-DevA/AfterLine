@@ -17,6 +17,9 @@ namespace afterline::ui {
 
 class RecapCard;
 
+// The serif used for the recap's big numbers (bundled DM Serif Display).
+QString recapSerifFamily();
+
 class RecapView : public QWidget {
     Q_OBJECT
 public:

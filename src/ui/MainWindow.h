@@ -5,6 +5,7 @@
 
 #include <QMainWindow>
 
+class QLabel;
 class QPushButton;
 class QStackedWidget;
 
@@ -50,6 +51,7 @@ private:
     QStackedWidget *m_pages;
     QWidget *m_home;
     QPushButton *m_recapPromo = nullptr;
+    QLabel *m_recapPromoTitle = nullptr;
     void updateRecapPromo();
     LibraryView *m_library;
     RecordView *m_record;

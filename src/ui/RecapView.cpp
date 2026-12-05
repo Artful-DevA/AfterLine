@@ -2,6 +2,7 @@
 #include "ui/RecapView.h"
 
 #include "app/MeetingStore.h"
+#include "app/Settings.h"
 #include "ui/Icons.h"
 #include "ui/Theme.h"
 #include "ui/Widgets.h"
@@ -244,6 +245,8 @@ QList<CardContent> cardsFor(const Recap &r)
 }
 
 }  // namespace
+
+QString recapSerifFamily() { return serifFamily(); }
 
 // ---------------------------------------------------------------------------
 
@@ -498,7 +501,7 @@ void RecapView::showYear(int year)
     m_year->setVisible(years.size() > 1);
     m_year->blockSignals(false);
 
-    m_recap = computeRecap(*m_ctx.store, year);
+    m_recap = computeRecap(*m_ctx.store, year, m_ctx.settings->ownFillerWords());
     m_index = 0;
     updateNav();
     setFocus();

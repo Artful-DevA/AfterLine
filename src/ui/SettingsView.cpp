@@ -26,6 +26,7 @@
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRadioButton>
@@ -382,6 +383,23 @@ SettingsView::SettingsView(AppContext ctx, QWidget *parent) : QWidget(parent), m
     recap->setCursor(Qt::PointingHandCursor);
     connect(recap, &QPushButton::clicked, this, &SettingsView::recapRequested);
     v->addWidget(recap, 0, Qt::AlignLeft);
+    v->addSpacing(6);
+    v->addWidget(label(tr("Your own filler words"), "SectionTitle"));
+    v->addWidget(label(tr("Words or phrases you know you overuse, separated by commas. They count every time you "
+                          "say them. Built-in filler words only count when they are padding (“it was, like, "
+                          "hard”), not when they mean something (“I like it”)."),
+                       "Muted"));
+    auto *own = new QLineEdit(ctx.settings->ownFillerWords().join(", "));
+    own->setPlaceholderText(tr("e.g. bro, lowkey, at the end of the day"));
+    connect(own, &QLineEdit::editingFinished, this, [this, own] {
+        QStringList words;
+        for (const QString &w : own->text().split(',', Qt::SkipEmptyParts))
+            if (!w.trimmed().isEmpty() && !words.contains(w.trimmed(), Qt::CaseInsensitive))
+                words << w.trimmed();
+        m_ctx.settings->setOwnFillerWords(words);
+        own->setText(words.join(", "));
+    });
+    v->addWidget(own);
     connect(bug, &QPushButton::clicked, this, [this] { reportProblem(this, m_ctx, false); });
     connect(idea, &QPushButton::clicked, this, [this] { reportProblem(this, m_ctx, true); });
     connect(logs, &QPushButton::clicked, this,

@@ -221,18 +221,37 @@ private Q_SLOTS:
 
     void countsFillerWords()
     {
-        auto count = [](const QString &text) {
+        auto count = [](const QString &text, const QStringList &own = {}) {
             int n = 0;
-            for (const auto &f : countFillers(text))
+            for (const auto &f : countFillers(text, own))
                 n += f.second;
             return n;
         };
+        // Meaningful uses are not fillers.
+        QCOMPARE(count("I like this proposal."), 0);
         QCOMPARE(count("I like this design and it looks like rain."), 0);
-        QCOMPARE(count("You know what, let's ship it."), 0);
-        QCOMPARE(count("It was, like, huge. Basically we, um, you know, shipped it."), 4);
-        const auto f = countFillers("Literally, literally the best. I mean, actually fine.");
+        QCOMPARE(count("Do you know the deadline?"), 0);
+        QCOMPARE(count("As you know, the launch moved."), 0);
+        QCOMPARE(count("I actually disagree with that."), 0);
+        QCOMPARE(count("Honestly, it's a mess."), 0);
+        QCOMPARE(count("I guess it's fine."), 0);
+        QCOMPARE(count("It's kind of expensive."), 0);
+        QCOMPARE(count("It's kind of like a car."), 0);
+        QCOMPARE(count("Well, the project went well."), 0);
+        QCOMPARE(count("That's the plan, right?"), 0);
+        // Padding is.
+        QCOMPARE(count("It was, like, really difficult."), 1);
+        QCOMPARE(count("It was, you know, complicated."), 1);
+        QCOMPARE(count("Um, I think we should proceed."), 1);
+        QCOMPARE(count("Like, I don't know."), 1);
+        QCOMPARE(count("So basically, um, it's done."), 2);
+        QCOMPARE(count("It was, like, huge. Basically we, um, you know, shipped it."), 3);
+        const auto f = countFillers("Literally, literally the best. I mean, actually, fine.");
         QCOMPARE(f.first().first, QString("literally"));
         QCOMPARE(f.first().second, 2);
+        // Your own words count every time.
+        QCOMPARE(count("Bro that was bro amazing.", {"bro"}), 2);
+        QCOMPARE(count("At the end of the day, it works.", {"at the end of the day"}), 1);
     }
 
     void computesTheYearRecap()
@@ -260,7 +279,7 @@ private Q_SLOTS:
             {seg(0, 0, 60, "microphone", "So basically, um, it's done."), seg(1, 60, 240, "computer", "Great.")});
         const MeetingInfo planning =
             add("Planning", QDateTime(QDate(2026, 3, 3), QTime(14, 0)), 3600, "Zoom", "Team",
-                {seg(0, 0, 120, "microphone", "I mean, literally everything, basically.")});
+                {seg(0, 0, 120, "microphone", "I mean, literally everything, basically, works.")});
         add("Demo", QDateTime(QDate(2026, 3, 6), QTime(11, 0)), 1200, "Firefox", "",
             {seg(0, 0, 30, "computer", "Welcome.")});
         add("Old", QDateTime(QDate(2025, 12, 30), QTime(11, 0)), 5000, "Zoom", "", {});
