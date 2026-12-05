@@ -142,10 +142,95 @@ private Q_SLOTS:
         const QString md = notesToMarkdown(n);
         QVERIFY(md.contains("We reviewed the \\*redesign\\*."));  // model text cannot inject markup
         QVERIFY(md.contains("- [ ] Prepare documentation — **Maria** · due Friday [0:08](afterline:t=8.00)"));
-        QVERIFY(md.contains("No decisions were recorded."));
+        // Sections with nothing in them are left out, not shown empty.
+        QVERIFY(!md.contains("Decisions"));
+        QVERIFY(!md.contains("Open questions"));
         QCOMPARE(parseTimeLink("afterline:t=8.00"), 8.0);
         QCOMPARE(parseTimeLink("https://example.com"), -1.0);
         QVERIFY(!notesToMarkdown(n, false).contains("afterline:"));
+    }
+
+    void synthesisKeepsCitationsAndLosesNothing()
+    {
+        // The merged, cited facts of a meeting.
+        const QJsonObject merged{
+            {"section_summaries", QJsonArray{"Pricing and the pilot were discussed."}},
+            {"key_points", QJsonArray{
+                QJsonObject{{"text", "Budget is 15 dollars per user per month"}, {"sources", QJsonArray{19}}, {"start", 120.0}},
+                QJsonObject{{"text", "Priya owns the budget"}, {"sources", QJsonArray{18}}, {"start", 110.0}},
+                QJsonObject{{"text", "Cost per seat is the CFO's main question"}, {"sources", QJsonArray{19}}, {"start", 121.0}},
+                QJsonObject{{"text", "Old thin clients have 4 GB of memory"}, {"sources", QJsonArray{30}}, {"start", 200.0}},
+            }},
+            {"decisions", QJsonArray{}},
+            {"action_items", QJsonArray{QJsonObject{{"task", "Send hardware requirements"}, {"owner", "You"},
+                                                    {"due", ""}, {"sources", QJsonArray{37}}, {"start", 240.0}}}},
+        };
+        QHash<QString, QJsonObject> refs;
+        const QString prompt = notes::synthesisUserPrompt("Brightline", merged, &refs);
+        QVERIFY(prompt.contains("K1 [00:02:00] Budget is 15 dollars"));
+        QVERIFY(prompt.contains("A1 [00:04:00] Send hardware requirements (owner: You)"));
+        QCOMPARE(refs.size(), 5);
+
+        const QJsonObject raw{
+            {"meeting_type", "sales_call"}, {"title", "Brightline pilot"},
+            {"gist", "A discovery call with Brightline about a pilot."},
+            {"essentials", QJsonArray{
+                QJsonObject{{"text", "Budget: $15 per user per month, owned by Priya."}, {"refs", QJsonArray{"K1", "K2"}}},
+                QJsonObject{{"text", "Invented point."}, {"refs", QJsonArray{"K99"}}},  // no such fact
+            }},
+            {"themes", QJsonArray{
+                QJsonObject{{"heading", "Budget and buying process"}, {"points", QJsonArray{
+                    // Two facts saying the same thing, merged into one point.
+                    QJsonObject{{"text", "Priya (CFO) will judge it on cost per seat; $15 per user per month is budgeted."},
+                                {"refs", QJsonArray{"K1", "K3", "K2"}}}}}},
+                QJsonObject{{"heading", "Empty"}, {"points", QJsonArray{}}},
+            }},
+        };
+        const QJsonObject out = notes::validateSynthesis(raw, refs);
+        QCOMPARE(out["meeting_type"].toString(), QString("sales_call"));
+        QCOMPARE(out["essentials"].toArray().size(), 1);
+        const QJsonObject e = out["essentials"].toArray()[0].toObject();
+        QCOMPARE(e["sources"].toArray(), (QJsonArray{19, 18}));
+        QCOMPARE(e["start"].toDouble(), 110.0);
+        const QJsonArray themes = out["themes"].toArray();
+        QCOMPARE(themes.size(), 2);  // the real one, plus what no theme covered
+        const QJsonObject merged0 = themes[0].toObject()["points"].toArray()[0].toObject();
+        QCOMPARE(merged0["times"].toArray(), (QJsonArray{110.0, 120.0, 121.0}));
+        // K4 was in no theme: kept, unchanged, under "Also discussed".
+        const QJsonObject rest = themes[1].toObject();
+        QVERIFY(rest["rest"].toBool());
+        QCOMPARE(rest["points"].toArray().size(), 1);
+        QCOMPARE(rest["points"].toArray()[0].toObject()["text"].toString(), QString("Old thin clients have 4 GB of memory"));
+        QCOMPARE(out["uncited_points"].toInt(), 1);
+        // An unknown type is not trusted.
+        QCOMPARE(notes::validateSynthesis(QJsonObject{{"meeting_type", "party"}}, refs)["meeting_type"].toString(),
+                 QString("other"));
+    }
+
+    void rendersLayeredNotes()
+    {
+        MeetingNotes n;
+        n.data = QJsonObject{
+            {"version", 2}, {"meeting_type", "sales_call"}, {"gist", "Brightline wants a pilot before March."},
+            {"essentials", QJsonArray{QJsonObject{{"text", "Pilot with 10 night-shift dispatchers"}, {"times", QJsonArray{60.0, 90.0}}}}},
+            {"themes", QJsonArray{QJsonObject{{"heading", "Budget"}, {"points", QJsonArray{
+                QJsonObject{{"text", "$15 per user per month"}, {"times", QJsonArray{120.0}}}}}}}},
+            {"key_points", QJsonArray{QJsonObject{{"text", "Detail B"}, {"start", 90.0}},
+                                      QJsonObject{{"text", "Detail A"}, {"start", 30.0}}}},
+            {"parts", QJsonArray{QJsonObject{{"summary", "Discovery."}, {"start", 0.0}}}},
+            {"action_items", QJsonArray{QJsonObject{{"task", "Send requirements"}, {"owner", "You"}, {"start", 240.0}}}},
+        };
+        const QString md = notesToMarkdown(n);
+        QVERIFY(md.startsWith("**Sales call** · Brightline wants a pilot before March."));
+        QVERIFY(md.contains("## Essentials\n\n- Pilot with 10 night-shift dispatchers [1:00](afterline:t=60.00) · [1:30](afterline:t=90.00)"));
+        QVERIFY(md.contains("## Budget"));
+        QVERIFY(md.contains("## Next steps"));
+        QVERIFY(!md.contains("Decisions"));
+        // Detailed notes in time order, and only when asked for.
+        QVERIFY(md.indexOf("Detail A") < md.indexOf("Detail B"));
+        QVERIFY(md.indexOf("## Essentials") < md.indexOf("## Budget"));
+        QVERIFY(md.indexOf("## Next steps") < md.indexOf("## Detailed notes"));
+        QVERIFY(!notesToMarkdown(n, true, {}, false).contains("Detail A"));
     }
 
     void dropsNotesWithoutValidCitations()

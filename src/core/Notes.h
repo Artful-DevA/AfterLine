@@ -23,7 +23,16 @@ MeetingNotes loadNotes(const QString &path);
 // Markdown with clickable timestamps; `links` false gives plain timestamps
 // (for export to other applications).
 // `done`: action items (by their text) already ticked off.
-QString notesToMarkdown(const MeetingNotes &notes, bool links = true, const QSet<QString> &done = {});
+// Notes written with the synthesis pass (version 2) are layered: the gist
+// and essentials, notes by theme, decisions / next steps / questions / dates
+// when there are any, then the detailed, timestamped notes. `details` false
+// leaves the last layer out (the app shows it on request).
+QString notesToMarkdown(const MeetingNotes &notes, bool links = true, const QSet<QString> &done = {},
+                        bool details = true);
+// "Sales call", "Lecture", ... for a meeting_type; empty for unknown.
+QString meetingTypeName(const QString &type);
+// Number of detailed (timestamped) points.
+int detailedPointCount(const MeetingNotes &notes);
 // Which action items have been ticked off, kept next to the notes in
 // tasks.json so regenerating notes keeps them.
 QSet<QString> loadDoneTasks(const QString &path);

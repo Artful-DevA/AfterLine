@@ -11,6 +11,7 @@
 #pragma once
 
 #include <QJsonArray>
+#include <QHash>
 #include <QJsonObject>
 #include <QString>
 
@@ -43,6 +44,18 @@ QString extractionSystemPrompt(const QString &languageCode);
 QString extractionUserPrompt(const QString &title, int part, int parts, const std::vector<Line> &section);
 QString overviewSystemPrompt(const QString &languageCode);
 QString overviewUserPrompt(const QString &title, const QStringList &sectionSummaries, const QStringList &keyPoints);
+// The synthesis pass: from the extracted, cited facts of the whole meeting
+// to what is worth remembering. The model refers to facts by id (K3, D1, ...)
+// and never to the transcript, so every point keeps its citations.
+QString synthesisGrammar();
+QString synthesisSystemPrompt(const QString &languageCode);
+// Lists the merged facts with ids; `refs` maps each id to its item.
+QString synthesisUserPrompt(const QString &title, const QJsonObject &merged, QHash<QString, QJsonObject> *refs);
+// Keeps only supported points, resolves ids to transcript citations, and
+// makes sure every key point lands under some heading (nothing is lost).
+QJsonObject validateSynthesis(const QJsonObject &raw, const QHash<QString, QJsonObject> &refs);
+// Meeting types the synthesis recognises.
+QStringList meetingTypes();
 QString askSystemPrompt();
 QString askUserPrompt(const QString &question, const QJsonArray &passages);
 

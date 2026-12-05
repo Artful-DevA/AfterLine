@@ -326,6 +326,200 @@ QJsonObject validateClassification(const QJsonObject &raw, const QStringList &fo
     return {{"folder", folder}, {"confident", confident && !folder.isEmpty()}, {"newFolder", suggestion}};
 }
 
+QStringList meetingTypes()
+{
+    return {"team_meeting", "one_on_one", "planning", "status_update", "sales_call", "customer_call",
+            "interview", "workshop", "brainstorm", "lecture", "webinar", "other"};
+}
+
+QString synthesisGrammar()
+{
+    QStringList types;
+    for (const auto &t : meetingTypes())
+        types << "\"\\\"" + t + "\\\"\"";
+    return QString(R"(root ::= "{" ws "\"meeting_type\":" ws type "," ws "\"title\":" ws string "," ws "\"gist\":" ws string "," ws "\"essentials\":" ws essentials "," ws "\"themes\":" ws themes ws "}"
+type ::= %1
+essentials ::= "[" ws point ( "," ws point ){0,4} ws "]"
+themes ::= "[" ws theme ( "," ws theme ){0,6} ws "]"
+theme ::= "{" ws "\"heading\":" ws string "," ws "\"points\":" ws tpoints ws "}"
+tpoints ::= "[" ws point ( "," ws point ){0,11} ws "]"
+point ::= "{" ws "\"text\":" ws string "," ws "\"refs\":" ws refs ws "}"
+refs ::= "[" ws ref ( "," ws ref ){0,7} ws "]"
+ref ::= "\"" [KDAQT] [0-9] [0-9]{0,2} "\""
+)").arg(types.join(" | ")) + kCommonRules;
+}
+
+QString synthesisSystemPrompt(const QString &languageCode)
+{
+    return QString(
+        "You turn the facts extracted from a meeting into notes people actually want to reread. Every fact has "
+        "an id (K = point, D = decision, A = action item, Q = open question, T = date). You never see the "
+        "transcript: use only these facts, and cite the ids each sentence rests on in \"refs\".\n"
+        "Steps:\n"
+        "1. meeting_type: what kind of conversation this was.\n"
+        "2. title: at most 6 words naming the topic (not the words meeting, summary, notes or call).\n"
+        "3. gist: one sentence a busy person reads first: what this was and what came out of it.\n"
+        "4. essentials: the 3 to 5 things most worth remembering weeks from now, most important first. Prefer "
+        "outcomes, decisions, surprising facts, numbers and commitments over background.\n"
+        "5. themes: group ALL the K facts into 3 to 7 themes with short, specific headings (\"Pricing "
+        "objections\", \"Q3 hiring plan\"; never \"Discussion\" or \"Other\"). Order themes by importance. In "
+        "each theme, write points that merge facts saying the same thing into one point citing all of them. "
+        "Keep every concrete detail: names, numbers, examples, reasons, frameworks, advice. Do not shorten "
+        "away detail; combine and clarify instead. Every K fact should be cited by some point.\n"
+        "What matters depends on the meeting type:\n"
+        "- team meetings, planning, status updates: progress, decisions, blockers, who does what.\n"
+        "- one-on-ones: feedback, concerns, goals, agreements.\n"
+        "- sales and customer calls: their situation and needs, pain points, objections, budget and timing, "
+        "buying process, next steps.\n"
+        "- interviews: background, strengths, concerns, notable answers.\n"
+        "- workshops and brainstorms: ideas, methods and frameworks, outcomes.\n"
+        "- lectures and webinars: core concepts, frameworks, examples and figures, takeaways to apply.\n"
+        "Write like a sharp colleague taking notes for a friend: natural, specific sentences. Not \"The speaker "
+        "discussed X\" but what was actually said about X. Keep who said what when the facts name people; "
+        "\"You\" is the person who recorded. Write in %1.")
+        .arg(languageName(languageCode));
+}
+
+QString synthesisUserPrompt(const QString &title, const QJsonObject &merged, QHash<QString, QJsonObject> *refs)
+{
+    QString text = "Meeting: " + (title.isEmpty() ? QStringLiteral("(untitled)") : title) + "\n";
+    const QJsonArray parts = merged["section_summaries"].toArray();
+    if (!parts.isEmpty()) {
+        text += "\nSummary of each part:\n";
+        for (int i = 0; i < parts.size(); ++i)
+            text += QString("%1. %2\n").arg(i + 1).arg(parts[i].toString());
+    }
+    struct Kind { const char *key; QChar prefix; const char *heading; };
+    const Kind kinds[] = {{"key_points", 'K', "Points"}, {"decisions", 'D', "Decisions"},
+                          {"action_items", 'A', "Action items"}, {"open_questions", 'Q', "Open questions"},
+                          {"dates", 'T', "Dates"}};
+    for (const auto &k : kinds) {
+        const QJsonArray items = merged[k.key].toArray();
+        if (items.isEmpty())
+            continue;
+        text += QString("\n%1:\n").arg(k.heading);
+        for (int i = 0; i < items.size(); ++i) {
+            const QJsonObject o = items[i].toObject();
+            const QString id = QString("%1%2").arg(k.prefix).arg(i + 1);
+            if (refs)
+                refs->insert(id, o);
+            QString line = id;
+            const double t = o["start"].toDouble(-1);
+            if (t >= 0)
+                line += " [" + timestamp(t) + "]";
+            if (o.contains("task")) {
+                line += " " + o["task"].toString();
+                if (!o["owner"].toString().isEmpty())
+                    line += " (owner: " + o["owner"].toString() + ")";
+                if (!o["due"].toString().isEmpty())
+                    line += " (due: " + o["due"].toString() + ")";
+            } else if (o.contains("date")) {
+                line += " " + o["date"].toString() + ": " + o["text"].toString();
+            } else {
+                line += " " + o["text"].toString();
+            }
+            text += line + "\n";
+        }
+    }
+    return text + "\nWrite the notes as JSON.";
+}
+
+QJsonObject validateSynthesis(const QJsonObject &raw, const QHash<QString, QJsonObject> &refs)
+{
+    QSet<QString> cited;
+    // A point survives only with at least one real fact behind it; its
+    // citations become the facts' transcript lines.
+    auto resolve = [&](const QJsonObject &p, QJsonObject *out) {
+        const QString text = p["text"].toString().trimmed();
+        if (text.isEmpty())
+            return false;
+        QJsonArray ids, sources;
+        QSet<int> seenLines;
+        double start = -1;
+        for (const auto r : p["refs"].toArray()) {
+            const QString id = r.toString();
+            if (!refs.contains(id) || ids.contains(id))
+                continue;
+            ids.append(id);
+            cited.insert(id);
+            const QJsonObject fact = refs.value(id);
+            for (const auto s : fact["sources"].toArray())
+                if (!seenLines.contains(s.toInt())) {
+                    seenLines.insert(s.toInt());
+                    sources.append(s);
+                }
+            const double t = fact["start"].toDouble(-1);
+            if (t >= 0 && (start < 0 || t < start))
+                start = t;
+        }
+        if (ids.isEmpty())
+            return false;
+        // Each merged fact's own moment, so a combined point still links to
+        // every place it came from.
+        QList<double> times;
+        for (const auto id : ids) {
+            const double t = refs.value(id.toString())["start"].toDouble(-1);
+            if (t >= 0 && !times.contains(t))
+                times << t;
+        }
+        std::sort(times.begin(), times.end());
+        QJsonArray timeList;
+        for (double t : times)
+            timeList.append(t);
+        *out = QJsonObject{{"text", text}, {"refs", ids}, {"sources", sources}, {"start", start}, {"times", timeList}};
+        return true;
+    };
+
+    QJsonObject out;
+    const QString type = raw["meeting_type"].toString();
+    out["meeting_type"] = meetingTypes().contains(type) ? type : QStringLiteral("other");
+    out["title"] = raw["title"].toString().trimmed();
+    out["gist"] = raw["gist"].toString().trimmed();
+    QJsonArray essentials;
+    for (const auto v : raw["essentials"].toArray()) {
+        QJsonObject p;
+        if (essentials.size() < 5 && resolve(v.toObject(), &p))
+            essentials.append(p);
+    }
+    out["essentials"] = essentials;
+    cited.clear();  // coverage is about the themes, not the essentials
+
+    QJsonArray themes;
+    for (const auto v : raw["themes"].toArray()) {
+        const QJsonObject t = v.toObject();
+        const QString heading = t["heading"].toString().trimmed();
+        QJsonArray points;
+        for (const auto pv : t["points"].toArray()) {
+            QJsonObject p;
+            if (resolve(pv.toObject(), &p))
+                points.append(p);
+        }
+        if (heading.isEmpty() || points.isEmpty())
+            continue;
+        themes.append(QJsonObject{{"heading", heading}, {"points", points}});
+    }
+    // Nothing extracted is lost: key points no theme cited are kept, as they
+    // were, under a last heading the app names ("Also discussed").
+    QJsonArray rest;
+    QStringList keys = refs.keys();
+    std::sort(keys.begin(), keys.end(), [](const QString &a, const QString &b) {
+        return a.at(0) != b.at(0) ? a.at(0) < b.at(0) : a.mid(1).toInt() < b.mid(1).toInt();
+    });
+    for (const QString &id : keys) {
+        if (!id.startsWith('K') || cited.contains(id))
+            continue;
+        const QJsonObject fact = refs.value(id);
+        rest.append(QJsonObject{{"text", fact["text"].toString()}, {"refs", QJsonArray{id}},
+                                {"sources", fact["sources"]}, {"start", fact["start"]},
+                                {"times", QJsonArray{fact["start"]}}});
+    }
+    if (!rest.isEmpty())
+        themes.append(QJsonObject{{"heading", QString()}, {"rest", true}, {"points", rest}});
+    out["themes"] = themes;
+    out["uncited_points"] = rest.size();
+    return out;
+}
+
 QString askSystemPrompt()
 {
     return "You answer questions about the user's recorded meetings using only the numbered passages provided. "

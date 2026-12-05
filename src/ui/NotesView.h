@@ -37,6 +37,8 @@ private:
     void toggleTask(int index);
     MeetingInfo m_meeting;
     QString m_markdown;
+    bool m_showDetails = false;  // the detailed, timestamped layer
+    QString m_detailsFor;        // meeting the choice applies to
     QStackedWidget *m_stack;
     QTextBrowser *m_view;
     QPlainTextEdit *m_editor;

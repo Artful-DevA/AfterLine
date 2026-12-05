@@ -90,6 +90,13 @@ NotesView::NotesView(QWidget *parent) : QWidget(parent)
     m_view->viewport()->installEventFilter(this);
     m_view->viewport()->setMouseTracking(true);
     connect(m_view, &QTextBrowser::anchorClicked, this, [this](const QUrl &url) {
+        if (url.toString() == "afterline:details") {
+            const int scroll = m_view->verticalScrollBar()->value();
+            m_showDetails = !m_showDetails;
+            load(m_meeting, m_emptyText->text(), m_emptyAction->text());
+            m_view->verticalScrollBar()->setValue(scroll);
+            return;
+        }
         const double t = parseTimeLink(url.toString());
         if (t >= 0)
             Q_EMIT seekRequested(t);
@@ -113,7 +120,18 @@ void NotesView::load(const MeetingInfo &meeting, const QString &emptyMessage, co
         info = tr("Edited by you.");
     } else if (QFile::exists(meeting.path("notes.json"))) {
         const MeetingNotes n = loadNotes(meeting.path("notes.json"));
-        m_markdown = notesToMarkdown(n, true, loadDoneTasks(meeting.path("tasks.json")));
+        if (meeting.id != m_detailsFor) {
+            m_detailsFor = meeting.id;
+            m_showDetails = false;
+        }
+        const bool layered = !n.data["themes"].toArray().isEmpty();
+        m_markdown = notesToMarkdown(n, true, loadDoneTasks(meeting.path("tasks.json")), !layered || m_showDetails);
+        if (layered) {
+            const int count = detailedPointCount(n);
+            m_markdown += m_showDetails ? "\n[" + tr("Hide detailed notes") + "](afterline:details)\n"
+                                        : "\n[" + tr("Show detailed notes: %1 timestamped points, in order").arg(count) +
+                                              " →](afterline:details)\n";
+        }
         const QJsonObject checks = n.data["checks"].toObject();
         const int removed = checks["unsupportedItemsRemoved"].toInt() + checks["ownersCleared"].toInt() +
                             checks["deadlinesCleared"].toInt();

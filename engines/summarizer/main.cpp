@@ -352,33 +352,73 @@ int main(int argc, char **argv)
         fail(error.isEmpty() ? QStringLiteral("No notes could be generated.") : error);
 
     QJsonObject merged = notes::mergeSections(cleaned);
+    notes::attachTimes(merged, lines);
     QStringList summaries, points;
     for (const auto v : merged["section_summaries"].toArray())
         summaries << v.toString();
     for (const auto v : merged["key_points"].toArray())
         if (points.size() < 12)
             points << v.toObject()["text"].toString();
-    const QJsonObject overview = model.generate(
-        notes::overviewSystemPrompt(language), notes::overviewUserPrompt(title, summaries, points),
-        notes::overviewGrammar(), 400, [&](double f) { progress((parts + f) / steps, "Summarising"); }, &error);
-    if (g_abort) {
-        emitEvent({{"type", "cancelled"}});
-        return 3;
+
+    // Synthesis: what was worth remembering, organised by theme, built only
+    // from the facts above (so every point keeps its citations).
+    QHash<QString, QJsonObject> refs;
+    const QString synthPrompt = notes::synthesisUserPrompt(title, merged, &refs);
+    const QString synthSystem = notes::synthesisSystemPrompt(language);
+    const int promptTokens = model.countTokens(synthSystem + synthPrompt) + 64;
+    const int room = model.contextSize() - promptTokens;
+    QJsonObject synthesis;
+    if (room >= 900) {
+        const QJsonObject raw = model.generate(synthSystem, synthPrompt, notes::synthesisGrammar(),
+                                               std::min(3200, room - 32),
+                                               [&](double f) { progress((parts + f) / steps, "Organising the notes"); },
+                                               &error);
+        if (g_abort) {
+            emitEvent({{"type", "cancelled"}});
+            return 3;
+        }
+        if (!raw.isEmpty())
+            synthesis = notes::validateSynthesis(raw, refs);
+        else
+            std::fprintf(stderr, "synthesis: %s\n", qPrintable(error));
+    } else {
+        std::fprintf(stderr, "synthesis skipped: %d facts do not fit the context\n", int(refs.size()));
     }
-    merged["title"] = overview["title"].toString().trimmed();
-    merged["summary"] = overview["summary"].toString().trimmed();
+    const bool synthesised = !synthesis["themes"].toArray().isEmpty() && !synthesis["essentials"].toArray().isEmpty();
+    if (synthesised) {
+        for (const char *key : {"meeting_type", "gist", "essentials", "themes"})
+            merged[key] = synthesis[key];
+        merged["title"] = synthesis["title"].toString();
+        merged["summary"] = synthesis["gist"].toString();
+    } else {
+        // The previous, simpler overview: a title and a few sentences.
+        const QJsonObject overview = model.generate(
+            notes::overviewSystemPrompt(language), notes::overviewUserPrompt(title, summaries, points),
+            notes::overviewGrammar(), 400, [&](double f) { progress((parts + f) / steps, "Summarising"); }, &error);
+        if (g_abort) {
+            emitEvent({{"type", "cancelled"}});
+            return 3;
+        }
+        merged["title"] = overview["title"].toString().trimmed();
+        merged["summary"] = overview["summary"].toString().trimmed();
+    }
     if (merged["summary"].toString().isEmpty())
         merged["summary"] = summaries.join(' ');
+    // Detailed notes keep each part's summary with where it starts.
+    QJsonArray partList;
+    for (int i = 0; i < summaries.size() && i < parts; ++i)
+        partList.append(QJsonObject{{"summary", summaries[i]}, {"start", sections[size_t(i)].front().start}});
+    merged["parts"] = partList;
     merged.remove("section_summaries");
-    notes::attachTimes(merged, lines);
-    merged["version"] = 1;
+    merged["version"] = synthesised ? 2 : 1;
     merged["model"] = QFileInfo(modelPath).completeBaseName();
     merged["language"] = language;
     merged["created"] = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     merged["sections"] = parts;
     merged["checks"] = QJsonObject{{"unsupportedItemsRemoved", stats.dropped},
                                    {"ownersCleared", stats.ownersCleared}, {"notFollowUps", stats.notFollowUps},
-                                   {"deadlinesCleared", stats.datesCleared}};
+                                   {"deadlinesCleared", stats.datesCleared},
+                                   {"synthesised", synthesised}, {"pointsNotThemed", synthesis["uncited_points"].toInt()}};
     if (!writeJsonFile(output, merged, &error))
         fail("Could not save the notes: " + error);
     emitEvent({{"type", "done"}});

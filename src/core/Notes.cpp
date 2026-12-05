@@ -5,7 +5,10 @@
 #include "core/Transcript.h"
 
 #include <QCoreApplication>
+#include <QHash>
 #include <QJsonArray>
+
+#include <algorithm>
 
 namespace afterline {
 
@@ -65,15 +68,60 @@ bool saveDoneTasks(const QString &path, const QSet<QString> &done)
     return writeJsonFile(path, QJsonObject{{"done", QJsonArray::fromStringList(list)}});
 }
 
-QString notesToMarkdown(const MeetingNotes &notes, bool links, const QSet<QString> &done)
+QString meetingTypeName(const QString &type)
 {
-    const QJsonObject &d = notes.data;
-    QString md;
-    md += "## " + tr("Summary") + "\n\n";
-    md += d["summary"].toString().isEmpty() ? "_" + tr("No summary.") + "_\n\n" : escape(d["summary"].toString()) + "\n\n";
+    static const QHash<QString, const char *> names = {
+        {"team_meeting", "Team meeting"}, {"one_on_one", "One-on-one"}, {"planning", "Planning"},
+        {"status_update", "Status update"}, {"sales_call", "Sales call"}, {"customer_call", "Customer call"},
+        {"interview", "Interview"}, {"workshop", "Workshop"}, {"brainstorm", "Brainstorm"},
+        {"lecture", "Lecture"}, {"webinar", "Webinar"},
+    };
+    const char *n = names.value(type, nullptr);
+    return n ? tr(n) : QString();
+}
 
+int detailedPointCount(const MeetingNotes &notes) { return notes.data["key_points"].toArray().size(); }
+
+namespace {
+
+// " [1:20](…) · [4:05](…)" for every moment a point comes from (at most 3).
+QString stamps(const QJsonObject &item, bool links)
+{
+    QJsonArray times = item["times"].toArray();
+    if (times.isEmpty())
+        return stamp(item, links);
+    QStringList out;
+    for (int i = 0; i < times.size() && i < 3; ++i) {
+        const double t = times[i].toDouble(-1);
+        if (t >= 0)
+            out << (links ? QString("[%1](%2)").arg(formatTime(t), timeLink(t)) : formatTime(t));
+    }
+    if (out.isEmpty())
+        return {};
+    return links ? " " + out.join(" · ") : " (" + out.join(", ") + ")";
+}
+
+QString taskLine(const QJsonObject &o, bool links, const QSet<QString> &done)
+{
+    QString s = (done.contains(o["task"].toString()) ? "- [x] " : "- [ ] ") + escape(o["task"].toString());
+    QString owner = o["owner"].toString();
+    if (owner.compare("you", Qt::CaseInsensitive) == 0)
+        owner = tr("You");
+    const QString due = o["due"].toString();
+    if (!owner.isEmpty())
+        s += " — **" + escape(owner) + "**";
+    if (!due.isEmpty())
+        s += " · " + tr("due") + " " + escape(due);
+    return s + stamp(o, links);
+}
+
+// Decisions, next steps, open questions and dates: only those that exist.
+void appendStructured(QString &md, const QJsonObject &d, bool links, const QSet<QString> &done, bool showEmpty)
+{
     auto section = [&](const char *key, const QString &title, const QString &none, auto line) {
         const QJsonArray items = d[key].toArray();
+        if (items.isEmpty() && !showEmpty)
+            return;
         md += "## " + title + "\n\n";
         if (items.isEmpty()) {
             md += "_" + none + "_\n\n";
@@ -83,22 +131,10 @@ QString notesToMarkdown(const MeetingNotes &notes, bool links, const QSet<QStrin
             md += line(v.toObject()) + "\n";
         md += "\n";
     };
-    section("key_points", tr("Key points"), tr("None."),
-            [&](const QJsonObject &o) { return "- " + escape(o["text"].toString()) + stamp(o, links); });
     section("decisions", tr("Decisions"), tr("No decisions were recorded."),
             [&](const QJsonObject &o) { return "- " + escape(o["text"].toString()) + stamp(o, links); });
-    section("action_items", tr("Action items"), tr("No action items were mentioned."), [&](const QJsonObject &o) {
-        QString s = (done.contains(o["task"].toString()) ? "- [x] " : "- [ ] ") + escape(o["task"].toString());
-        QString owner = o["owner"].toString();
-        if (owner.compare("you", Qt::CaseInsensitive) == 0)
-            owner = tr("You");
-        const QString due = o["due"].toString();
-        if (!owner.isEmpty())
-            s += " — **" + escape(owner) + "**";
-        if (!due.isEmpty())
-            s += " · " + tr("due") + " " + escape(due);
-        return s + stamp(o, links);
-    });
+    section("action_items", showEmpty ? tr("Action items") : tr("Next steps"), tr("No action items were mentioned."),
+            [&](const QJsonObject &o) { return taskLine(o, links, done); });
     section("open_questions", tr("Open questions"), tr("None."),
             [&](const QJsonObject &o) { return "- " + escape(o["text"].toString()) + stamp(o, links); });
     section("dates", tr("Important dates"), tr("No dates were mentioned."), [&](const QJsonObject &o) {
@@ -107,6 +143,80 @@ QString notesToMarkdown(const MeetingNotes &notes, bool links, const QSet<QStrin
             s += " — " + escape(o["text"].toString());
         return s + stamp(o, links);
     });
+}
+
+}  // namespace
+
+QString notesToMarkdown(const MeetingNotes &notes, bool links, const QSet<QString> &done, bool details)
+{
+    const QJsonObject &d = notes.data;
+    QString md;
+    const QJsonArray themes = d["themes"].toArray();
+    if (themes.isEmpty()) {
+        // Notes from before the synthesis pass.
+        md += "## " + tr("Summary") + "\n\n";
+        md += d["summary"].toString().isEmpty() ? "_" + tr("No summary.") + "_\n\n" : escape(d["summary"].toString()) + "\n\n";
+        const QJsonArray points = d["key_points"].toArray();
+        if (!points.isEmpty()) {
+            md += "## " + tr("Key points") + "\n\n";
+            for (const auto v : points)
+                md += "- " + escape(v.toObject()["text"].toString()) + stamp(v.toObject(), links) + "\n";
+            md += "\n";
+        }
+        appendStructured(md, d, links, done, false);
+        return md;
+    }
+
+    // 1. In 30 seconds: what this was and what is worth remembering.
+    const QString type = meetingTypeName(d["meeting_type"].toString());
+    const QString gist = d["gist"].toString(d["summary"].toString());
+    if (!gist.isEmpty())
+        md += (type.isEmpty() ? QString() : "**" + type + "** · ") + escape(gist) + "\n\n";
+    const QJsonArray essentials = d["essentials"].toArray();
+    if (!essentials.isEmpty()) {
+        md += "## " + tr("Essentials") + "\n\n";
+        for (const auto v : essentials)
+            md += "- " + escape(v.toObject()["text"].toString()) + stamps(v.toObject(), links) + "\n";
+        md += "\n";
+    }
+
+    // 2. The notes, by theme.
+    for (const auto v : themes) {
+        const QJsonObject t = v.toObject();
+        const QString heading = t["rest"].toBool() ? tr("Also discussed") : t["heading"].toString();
+        md += "## " + escape(heading) + "\n\n";
+        for (const auto p : t["points"].toArray())
+            md += "- " + escape(p.toObject()["text"].toString()) + stamps(p.toObject(), links) + "\n";
+        md += "\n";
+    }
+    appendStructured(md, d, links, done, false);
+
+    // 3. Everything, in order, with timestamps.
+    if (details) {
+        md += "## " + tr("Detailed notes") + "\n\n";
+        QJsonArray points = d["key_points"].toArray();
+        QList<QJsonObject> sorted;
+        for (const auto v : points)
+            sorted << v.toObject();
+        std::stable_sort(sorted.begin(), sorted.end(), [](const QJsonObject &a, const QJsonObject &b) {
+            return a["start"].toDouble(-1) < b["start"].toDouble(-1);
+        });
+        const QJsonArray parts = d["parts"].toArray();
+        int next = 0;
+        for (int i = 0; i < parts.size(); ++i) {
+            const QJsonObject part = parts[i].toObject();
+            const double end = i + 1 < parts.size() ? parts[i + 1].toObject()["start"].toDouble() : 1e12;
+            if (parts.size() > 1)
+                md += "### " + tr("From %1").arg(formatTime(part["start"].toDouble())) + "\n\n";
+            if (!part["summary"].toString().isEmpty())
+                md += "_" + escape(part["summary"].toString()) + "_\n\n";
+            for (; next < sorted.size() && sorted[next]["start"].toDouble(-1) < end; ++next)
+                md += "- " + escape(sorted[next]["text"].toString()) + stamp(sorted[next], links) + "\n";
+            md += "\n";
+        }
+        for (; next < sorted.size(); ++next)
+            md += "- " + escape(sorted[next]["text"].toString()) + stamp(sorted[next], links) + "\n";
+    }
     return md;
 }
 

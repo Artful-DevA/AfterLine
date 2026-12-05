@@ -208,6 +208,19 @@ bool Processing::ask(const QString &requestId, const QString &question, const QS
                                         {"date", m.created.date().toString(Qt::ISODate)}, {"start", start},
                                         {"text", text}});
         };
+        // The synthesised layer: the gist, the essentials and each theme.
+        if (!n["gist"].toString().isEmpty())
+            add(tr("[Meeting notes] In short: %1").arg(n["gist"].toString()), 0);
+        for (const auto v : n["essentials"].toArray())
+            add(tr("[Meeting notes] Key takeaway: %1").arg(v.toObject()["text"].toString()), v.toObject()["start"].toDouble());
+        for (const auto th : n["themes"].toArray()) {
+            const QJsonObject theme = th.toObject();
+            if (theme["rest"].toBool())
+                continue;  // the plain key points, found by search already
+            for (const auto v : theme["points"].toArray())
+                add(tr("[Meeting notes] %1: %2").arg(theme["heading"].toString(), v.toObject()["text"].toString()),
+                    v.toObject()["start"].toDouble());
+        }
         for (const auto v : n["decisions"].toArray())
             add(tr("[Meeting notes] Decision: %1").arg(v.toObject()["text"].toString()), v.toObject()["start"].toDouble());
         for (const auto v : n["action_items"].toArray()) {
