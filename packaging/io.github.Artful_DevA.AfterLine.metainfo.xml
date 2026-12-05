@@ -66,6 +66,13 @@
     <id>io.github.AfterLine</id>
   </replaces>
   <releases>
+    <release version="0.2.4" date="2026-12-05">
+      <description>
+        <p>Turn your microphone off and on during a recording, rename meetings,
+        and see your year in meetings: hours, talking versus listening, your
+        filler words and the promises you kept.</p>
+      </description>
+    </release>
     <release version="0.2.3" date="2026-11-13">
       <description>
         <p>My tasks only lists real follow-ups (not plans described in a talk or
