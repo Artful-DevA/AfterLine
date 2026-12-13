@@ -3,6 +3,7 @@
 // diacritics), deletion, rebuilding a lost index, and crash recovery.
 #include "app/MeetingStore.h"
 #include "app/Recap.h"
+#include "app/MeetingSplit.h"
 #include "app/Tasks.h"
 #include "core/Notes.h"
 #include "audio/Recorder.h"
@@ -274,6 +275,112 @@ private Q_SLOTS:
         QCOMPARE(others.total, 1);  // you know
         QCOMPARE(you.minutes, 1.0);
         QCOMPARE(others.words.first().first, QString("you know"));
+
+        // "..., right?" now and then is a real question; at the end of
+        // sentence after sentence, it is a habit.
+        QVERIFY(habitualTags("We ship Friday, right? The rest is done. Then the launch.").isEmpty());
+        const auto habit = habitualTags("We ship Friday, right? The docs are done, right? Marketing is ready, right? "
+                                        "And the price is set, right? Great.");
+        QCOMPARE(habit.size(), 1);
+        QCOMPARE(habit.first().first, QString("right?"));
+        QCOMPARE(habit.first().second, 4);
+        Transcript h;
+        TranscriptSegment hs;
+        hs.source = "computer";
+        hs.end = 60;
+        hs.text = "We ship Friday, right? The docs are done, right? Marketing is ready, right?";
+        h.segments = {hs};
+        QCOMPARE(meetingFillers(h).second.total, 3);
+    }
+
+    void splitsAMeetingInTwo()
+    {
+        MeetingStore store;
+        QVERIFY(store.open(root(), db(), nullptr));
+        MeetingInfo m = store.create("Zoom", "Mic");
+        m.title = "Monday calls";
+        m.titleIsAuto = false;
+        m.created = QDateTime(QDate(2026, 12, 7), QTime(9, 0));
+        m.duration = 12 * 60;
+        m.state = "saved";
+        m.folder = "Team";
+        store.save(m);
+        // 12 minutes: talking, a 4-minute silence from 5:00, talking again.
+        for (const char *file : {audio::Recorder::kComputerFile, audio::Recorder::kMicrophoneFile}) {
+            OggOpusWriter w;
+            QVERIFY(w.open(m.path(file).toStdString(), nullptr));
+            std::vector<float> sec(48000);
+            for (int s = 0; s < 12 * 60; ++s) {
+                const bool quiet = s >= 300 && s < 540;
+                for (size_t i = 0; i < sec.size(); ++i)
+                    sec[i] = quiet ? 0.f : 0.3f * float(std::sin(i * 0.05));
+                w.write(sec.data(), sec.size());
+            }
+            QVERIFY(w.close());
+        }
+        QByteArray peaks;
+        for (int s = 0; s < 12 * 60; ++s)
+            peaks.append(QByteArray(20, (s >= 300 && s < 540) ? char(3) : char(180)));
+        for (const char *f : {audio::Recorder::kComputerPeaks, audio::Recorder::kMicrophonePeaks}) {
+            QFile pf(m.path(f));
+            QVERIFY(pf.open(QIODevice::WriteOnly));
+            pf.write(peaks);
+        }
+        QJsonArray segs{QJsonObject{{"id", 0}, {"start", 10.0}, {"end", 20.0}, {"source", "computer"}, {"text", "First meeting."}},
+                        QJsonObject{{"id", 1}, {"start", 600.0}, {"end", 610.0}, {"source", "microphone"}, {"text", "Second meeting."}}};
+        QVERIFY(writeJsonFile(m.path("transcript.json"), QJsonObject{{"version", 1}, {"segments", segs}}));
+        QVERIFY(writeJsonFile(m.path("notes.json"), QJsonObject{{"summary", "Both meetings"}}));
+        m.transcriptState = "done";
+        m.notesState = "done";
+        store.addEvent(m, 1, "started", "Recording started");
+        store.addEvent(m, 700, "source-lost", "Something late");
+        store.save(m);
+
+        // The quiet stretch is found: its middle, 7:00.
+        const double at = suggestSplitPoint(store.get(m.id));
+        QVERIFY2(std::abs(at - 420) < 2, qPrintable(QString::number(at)));
+
+        const QString second = prepareSplit(store, m.id, at);
+        QVERIFY(!second.isEmpty());
+        QString err;
+        QVERIFY2(splitAudio(m.dir, store.get(second).dir, at, {}, &err), qPrintable(err));
+        QVERIFY2(finishSplit(store, m.id, second, at, &err), qPrintable(err));
+
+        const MeetingInfo a = store.get(m.id), b = store.get(second);
+        QCOMPARE(a.duration, at);
+        QCOMPARE(b.duration, 12 * 60 - at);
+        QCOMPARE(b.title, QString("Monday calls (part 2)"));
+        QCOMPARE(b.folder, QString("Team"));
+        QCOMPARE(b.created, m.created.addSecs(420));
+        // Audio: each part as long as it should be.
+        for (const char *file : {audio::Recorder::kComputerFile, audio::Recorder::kMicrophoneFile}) {
+            OggOpusReader ra, rb;
+            QVERIFY(ra.open(a.path(file).toStdString(), 48000, nullptr));
+            QVERIFY(rb.open(b.path(file).toStdString(), 48000, nullptr));
+            QVERIFY(std::abs(double(ra.length()) / 48000 - 420) < 0.1);
+            QVERIFY(std::abs(double(rb.length()) / 48000 - 300) < 0.1);
+        }
+        QFile pa(a.path(audio::Recorder::kComputerPeaks));
+        QVERIFY(pa.open(QIODevice::ReadOnly));
+        QCOMPARE(pa.size(), qint64(420 * 20));
+        // Transcript: one line each, part two's times from zero.
+        Transcript ta, tb;
+        QVERIFY(ta.load(a.path("transcript.json")));
+        QVERIFY(tb.load(b.path("transcript.json")));
+        QCOMPARE(ta.segments.size(), 1);
+        QCOMPARE(tb.segments.size(), 1);
+        QCOMPARE(tb.segments[0].start, 180.0);
+        // Notes are written again; history follows its part.
+        QVERIFY(!QFile::exists(a.path("notes.json")));
+        QVERIFY(a.notesState.isEmpty());
+        bool lateInSecond = false;
+        for (const auto e : b.events)
+            lateInSecond |= e.toObject()["type"].toString() == "source-lost" && e.toObject()["t"].toDouble() == 280;
+        QVERIFY(lateInSecond);
+        // Too close to the ends: refused.
+        QVERIFY(prepareSplit(store, m.id, 0.5).isEmpty());
+        QVERIFY(store.remove(m.id, nullptr));
+        QVERIFY(store.remove(second, nullptr));
     }
 
     void computesTheYearRecap()

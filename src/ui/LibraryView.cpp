@@ -194,10 +194,12 @@ QString LibraryModel::statusOf(const MeetingInfo &m) const
 {
     if (m.state == "recording")
         return tr("Recording");
-    if (m.transcriptState == "running" || m.transcriptState == "queued")
+    if (m.transcriptState == "running")
         return tr("Transcribing");
-    if (m.notesState == "running" || m.notesState == "queued")
+    if (m.notesState == "running")
         return tr("Writing notes");
+    if (m.transcriptState == "queued" || m.notesState == "queued")
+        return tr("Waiting");
     if (m.notesState == "failed" && m.transcriptState == "done" && m.transcriptIsEmpty())
         return tr("No speech");
     if (m.transcriptState == "failed" || m.notesState == "failed")

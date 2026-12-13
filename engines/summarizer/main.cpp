@@ -21,6 +21,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QFile>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QJsonDocument>
 
@@ -85,8 +86,10 @@ public:
 
     // Runs one chat turn constrained by a JSON grammar. Returns the parsed
     // object, or an empty object on failure.
+    // `timeLimitSeconds` (0 = none) bounds the writing, not the reading: a
+    // step that runs out of time gives up and the caller falls back.
     QJsonObject generate(const QString &system, const QString &user, const QString &grammar, int maxTokens,
-                         const std::function<void(double)> &onProgress, QString *error)
+                         const std::function<void(double)> &onProgress, QString *error, int timeLimitSeconds = 0)
     {
         const QByteArray sys = system.toUtf8(), usr = user.toUtf8();
         llama_chat_message msgs[2] = {{"system", sys.constData()}, {"user", usr.constData()}};
@@ -141,9 +144,16 @@ public:
 
         QByteArray out;
         bool complete = false;
+        QElapsedTimer writing;
+        writing.start();
+        bool outOfTime = false;
         for (int i = 0; i < maxTokens; ++i) {
             if (g_abort)
                 break;
+            if (timeLimitSeconds > 0 && writing.elapsed() > qint64(timeLimitSeconds) * 1000) {
+                outOfTime = true;
+                break;
+            }
             llama_token tok = llama_sampler_sample(chain, m_ctx, -1);
             if (llama_vocab_is_eog(m_vocab, tok)) {
                 complete = true;
@@ -170,7 +180,8 @@ public:
         QJsonParseError pe;
         const QJsonDocument doc = QJsonDocument::fromJson(out, &pe);
         if (!complete || !doc.isObject()) {
-            *error = "The notes model gave an incomplete answer.";
+            *error = outOfTime ? QStringLiteral("The notes model ran out of time.")
+                               : QStringLiteral("The notes model gave an incomplete answer.");
             return {};
         }
         return doc.object();
@@ -369,10 +380,12 @@ int main(int argc, char **argv)
     const int room = model.contextSize() - promptTokens;
     QJsonObject synthesis;
     if (room >= 900) {
+        // Bounded in length and time: if the model has not finished
+        // organising after a few minutes, the simpler overview is used.
         const QJsonObject raw = model.generate(synthSystem, synthPrompt, notes::synthesisGrammar(),
-                                               std::min(3200, room - 32),
+                                               std::min(2400, room - 32),
                                                [&](double f) { progress((parts + f) / steps, "Organising the notes"); },
-                                               &error);
+                                               &error, 300);
         if (g_abort) {
             emitEvent({{"type", "cancelled"}});
             return 3;

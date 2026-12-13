@@ -69,6 +69,12 @@ struct Recap {
 
 // `ownFillers`: words or phrases the person added; they count every time.
 Recap computeRecap(const MeetingStore &store, int year, const QStringList &ownFillers = {});
+// Tag questions a person ends sentences with out of habit ("..., right?" in
+// sentence after sentence): counted only when one person says the same tag at
+// least 3 times and in at least a fifth of their sentences. All of one
+// person's words in a meeting, as one text.
+QList<QPair<QString, int>> habitualTags(const QString &text);
+
 // One meeting's filler words, for one side of the conversation.
 struct FillerSummary {
     int total = 0;

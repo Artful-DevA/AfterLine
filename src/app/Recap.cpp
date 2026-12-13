@@ -137,18 +137,59 @@ QList<QPair<QString, int>> countFillers(const QString &text, const QStringList &
     return ranked(counts);
 }
 
+QList<QPair<QString, int>> habitualTags(const QString &text)
+{
+    static const QRegularExpression sentences(R"([.!?]+)");
+    const int sentenceCount = int(text.split(sentences, Qt::SkipEmptyParts).size());
+    struct Tag { const char *name; QRegularExpression re; };
+    static const QList<Tag> tags = [] {
+        QList<Tag> t;
+        auto add = [&t](const char *name, const char *re) {
+            t.append({name, QRegularExpression(re, QRegularExpression::CaseInsensitiveOption)});
+        };
+        add("right?", R"(,\s*right\s*\?)");
+        add("you know?", R"(,\s*you know\s*\?)");
+        add("yeah?", R"(,\s*yeah\s*\?)");
+        add("okay?", R"(,\s*ok(ay)?\s*\?)");
+        return t;
+    }();
+    QHash<QString, int> counts;
+    for (const auto &tag : tags) {
+        int n = 0;
+        auto it = tag.re.globalMatch(text);
+        while (it.hasNext()) {
+            it.next();
+            ++n;
+        }
+        if (n >= 3 && n * 5 >= sentenceCount)
+            counts[tag.name] = n;
+    }
+    return ranked(counts);
+}
+
 QPair<FillerSummary, FillerSummary> meetingFillers(const Transcript &t, const QStringList &ownWords)
 {
     FillerSummary you, others;
     QHash<QString, int> youWords, otherWords;
+    QString youText, otherText;
     for (const auto &s : t.segments) {
         const bool mine = s.source == "microphone";
+        (mine ? youText : otherText) += s.text + ' ';
         FillerSummary &side = mine ? you : others;
         side.minutes += std::max(0.0, s.end - s.start) / 60.0;
         for (const auto &[word, n] : countFillers(s.text, ownWords)) {
             (mine ? youWords : otherWords)[word] += n;
             side.total += n;
         }
+    }
+    // Habits that only show over the whole meeting.
+    for (const auto &[tag, n] : habitualTags(youText)) {
+        youWords[tag] += n;
+        you.total += n;
+    }
+    for (const auto &[tag, n] : habitualTags(otherText)) {
+        otherWords[tag] += n;
+        others.total += n;
     }
     you.words = ranked(youWords);
     others.words = ranked(otherWords);
@@ -204,9 +245,11 @@ Recap computeRecap(const MeetingStore &store, int year, const QStringList &ownFi
             continue;
         double meetingSpoke = 0;
         int meetingFillers = 0;
+        QString youText, otherText;
         for (const auto &s : t.segments) {
             const double len = std::max(0.0, s.end - s.start) / 60.0;
             r.words += s.text.split(QChar(' '), Qt::SkipEmptyParts).size();
+            (s.source == "microphone" ? youText : otherText) += s.text + ' ';
             if (s.source == "microphone") {
                 r.youSpokeMinutes += len;
                 meetingSpoke += len;
@@ -221,6 +264,14 @@ Recap computeRecap(const MeetingStore &store, int year, const QStringList &ownFi
                     othersFillerTotal += n;
                 }
             }
+        }
+        for (const auto &[tag, n] : habitualTags(youText)) {
+            fillers[tag] += n;
+            meetingFillers += n;
+        }
+        for (const auto &[tag, n] : habitualTags(otherText)) {
+            othersFillers[tag] += n;
+            othersFillerTotal += n;
         }
         const int month = local.date().month() - 1;
         monthSpoke[month] += meetingSpoke;

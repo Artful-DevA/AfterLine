@@ -16,6 +16,8 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QElapsedTimer>
+#include <QTimer>
 #include <QObject>
 #include <QPointer>
 #include <QProcess>
@@ -91,6 +93,11 @@ private:
     QHash<QString, QJsonArray> m_lastPassages;
     Job m_current;
     QPointer<QProcess> m_proc;
+    // An engine that shows no sign of life for this long is stopped, so one
+    // stuck job cannot hold up every meeting behind it.
+    QTimer *m_watchdog = nullptr;
+    QElapsedTimer m_lastActivity;
+    static constexpr qint64 kStallMs = 10 * 60 * 1000;
     QByteArray m_buffer;
     QString m_error;
     QString m_stage;

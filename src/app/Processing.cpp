@@ -43,6 +43,25 @@ Processing::Processing(MeetingStore &store, Settings &settings, QObject *parent)
     : QObject(parent), m_store(store), m_settings(settings)
 {
     qRegisterMetaType<afterline::Processing::Kind>();
+    m_watchdog = new QTimer(this);
+    m_watchdog->setInterval(30 * 1000);
+    connect(m_watchdog, &QTimer::timeout, this, [this] {
+        if (!m_proc || m_paused || m_current.kind == Kind::Ask || !m_lastActivity.isValid() ||
+            m_lastActivity.elapsed() < kStallMs)
+            return;
+        m_error = tr("The %1 engine stopped responding (nothing for 10 minutes), so it was stopped and the next "
+                     "meeting continued. Try again; if it happens again, choose a smaller model in Settings → AI "
+                     "models.")
+                      .arg(m_current.kind == Kind::Transcript ? tr("transcription") : tr("notes"));
+        requestEngineStop(m_proc);
+        QPointer<QProcess> p = m_proc;
+        QTimer::singleShot(5000, this, [p] {
+            if (p)
+                p->kill();
+        });
+        m_lastActivity.invalidate();
+    });
+    m_watchdog->start();
 }
 
 Processing::~Processing()
@@ -354,7 +373,9 @@ void Processing::startNext()
     proc->setProcessChannelMode(QProcess::SeparateChannels);
     // Engine diagnostics go to a log the user can attach to a bug report.
     proc->setStandardErrorFile(logsDir() + "/engines.log", QIODevice::Append);
+    m_lastActivity.start();
     connect(proc, &QProcess::readyReadStandardOutput, this, [this, proc] {
+        m_lastActivity.start();
         m_buffer += proc->readAllStandardOutput();
         int nl;
         while ((nl = m_buffer.indexOf('\n')) >= 0) {
@@ -503,10 +524,12 @@ void Processing::setRecordingActive(bool active)
     m_recording = active;
     if (m_proc && m_current.kind != Kind::Ask) {
         // Freeze background work for the duration of the call.
-        if (active)
+        if (active) {
             suspendProcess(m_proc);
-        else
+        } else {
             resumeProcess(m_proc);
+            m_lastActivity.start();  // paused time does not count as stuck
+        }
         m_paused = active;
         Q_EMIT progress(m_current.meetingId, m_current.kind, m_progress,
                         active ? tr("Paused while recording") : m_stage);

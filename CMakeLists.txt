@@ -63,6 +63,7 @@ add_library(afterline_core STATIC
   src/app/ModelCatalog.cpp
   src/app/Tasks.cpp
   src/app/Recap.cpp
+  src/app/MeetingSplit.cpp
 )
 # Audio: PipeWire on Linux, WASAPI on Windows, behind the same classes.
 if(WIN32)
