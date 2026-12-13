@@ -42,6 +42,9 @@ public:
     void showTab(int index);
     void exportMeeting();
     void deleteMeeting();
+    // Two meetings recorded in a row: split into two at the playhead or at
+    // the long quiet stretch between them.
+    void splitMeeting();
     void toggleAsk();
     void findInTranscript();
     void closeMeeting();
@@ -87,6 +90,8 @@ private:
     QLabel *m_fillerSummary = nullptr, *m_fillerDetails = nullptr;
     QPushButton *m_fillerToggle = nullptr;
     void updateFillers();
+    void finishSplitting(bool audioOk, const QString &error, double at, const QString &firstId,
+                         const QString &secondId);
     QTabWidget *m_tabs;
     NotesView *m_notes;
     TranscriptView *m_transcript;

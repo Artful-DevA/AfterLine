@@ -2,6 +2,7 @@
 #include "ui/MeetingView.h"
 
 #include "app/ModelCatalog.h"
+#include "app/MeetingSplit.h"
 #include "app/Recap.h"
 #include "app/RecordingController.h"
 #include "app/Settings.h"
@@ -30,6 +31,9 @@
 #include <QLineEdit>
 #include <QLocale>
 #include <QMenu>
+#include <QPointer>
+#include <thread>
+#include <QProgressDialog>
 #include <QShortcut>
 #include <QKeyEvent>
 #include <QProgressBar>
@@ -83,6 +87,7 @@ MeetingView::MeetingView(AppContext ctx, QWidget *parent) : QWidget(parent), m_c
     auto *more = iconButton("more", tr("More actions"));
     auto *menu = new QMenu(more);
     menu->addAction(icon("edit"), tr("Rename"), this, &MeetingView::rename);
+    menu->addAction(icon("scissors"), tr("Split into two meetings…"), this, &MeetingView::splitMeeting);
     QMenu *folderMenu = menu->addMenu(icon("folder"), tr("Move to folder"));
     connect(folderMenu, &QMenu::aboutToShow, this, [this, folderMenu] { fillFolderMenu(folderMenu); });
     menu->addAction(icon("tag"), tr("Edit tags…"), this, &MeetingView::editTags);
@@ -238,6 +243,9 @@ MeetingView::MeetingView(AppContext ctx, QWidget *parent) : QWidget(parent), m_c
     m_mini = new Waveform;
     m_mini->setCompact(true);
     pb->addWidget(m_mini, 1);
+    auto *cut = iconButton("scissors", tr("Split into two meetings at the playhead (two meetings recorded in a row)"));
+    connect(cut, &QPushButton::clicked, this, &MeetingView::splitMeeting);
+    pb->addWidget(cut);
     v->addWidget(m_playerBar);
     m_split->addWidget(main);
 
@@ -344,6 +352,94 @@ void MeetingView::closeMeeting()
     m_player->close();
     m_tick.stop();
     m_meeting = {};
+}
+
+void MeetingView::splitMeeting()
+{
+    if (!m_meeting.isValid() || m_meeting.state == "recording")
+        return;
+    if (m_ctx.processing->isQueuedOrRunning(m_meeting.id)) {
+        inform(this, tr("Still being processed"),
+               tr("This meeting is being transcribed or its notes are being written. Wait for that to finish, or "
+                  "cancel it, before splitting."),
+               Tone::Info, "scissors");
+        return;
+    }
+    const double duration = m_player->duration() > 0 ? m_player->duration() : m_meeting.duration;
+    const double pos = m_player->position();
+    const double gap = suggestSplitPoint(m_meeting);
+    const bool atPlayhead = pos > 5 && pos < duration - 5;
+    const double at = atPlayhead ? pos : gap;
+    if (at <= 0) {
+        inform(this, tr("Where should it be split?"),
+               tr("Click the moment on the waveform where the second meeting starts, then choose Split again."),
+               Tone::Info, "scissors");
+        return;
+    }
+    QString text = tr("Part 1: 0:00 to %1 (%2).\nPart 2: %1 to %3 (%4).\n\n")
+                       .arg(formatTime(at), formatDuration(at), formatTime(duration), formatDuration(duration - at));
+    if (!atPlayhead)
+        text += tr("AfterLine found a long quiet stretch here, probably the gap between the two meetings. ");
+    text += tr("The audio and transcript are divided between them, and notes are written again for each. To split "
+               "somewhere else, click that moment on the waveform first.");
+    if (!confirm(this, tr("Split into two meetings at %1?").arg(formatTime(at)), text, tr("Split"), Tone::Neutral,
+                 "scissors"))
+        return;
+
+    m_player->close();
+    const QString firstId = m_meeting.id;
+    const QString secondId = prepareSplit(*m_ctx.store, firstId, at);
+    if (secondId.isEmpty()) {
+        inform(this, tr("Could not split"), tr("The split point is too close to the start or the end."), Tone::Warning);
+        reload();
+        return;
+    }
+    auto *wait = new QProgressDialog(tr("Splitting the audio…"), QString(), 0, 100, this);
+    wait->setWindowTitle(tr("Splitting"));
+    wait->setWindowModality(Qt::WindowModal);
+    wait->setMinimumDuration(0);
+    wait->setValue(0);
+    QPointer<MeetingView> self(this);
+    QPointer<QProgressDialog> dlg(wait);
+    const QString fromDir = m_meeting.dir, toDir = m_ctx.store->get(secondId).dir;
+    std::thread([self, dlg, fromDir, toDir, at, firstId, secondId] {
+        QString error;
+        const bool ok = splitAudio(fromDir, toDir, at, [dlg](double f) {
+            QMetaObject::invokeMethod(qApp, [dlg, f] {
+                if (dlg)
+                    dlg->setValue(int(f * 100));
+            });
+        }, &error);
+        QMetaObject::invokeMethod(qApp, [self, dlg, ok, error, at, firstId, secondId] {
+            if (dlg)
+                dlg->deleteLater();
+            if (!self)
+                return;
+            self->finishSplitting(ok, error, at, firstId, secondId);
+        });
+    }).detach();
+}
+
+void MeetingView::finishSplitting(bool audioOk, const QString &error, double at, const QString &firstId,
+                                  const QString &secondId)
+{
+    QString err = error;
+    if (!audioOk || !finishSplit(*m_ctx.store, firstId, secondId, at, &err)) {
+        m_ctx.store->remove(secondId, nullptr);
+        inform(this, tr("Could not split"), tr("The meeting was not split: %1").arg(err), Tone::Warning);
+        m_meeting = {};
+        open(firstId);
+        return;
+    }
+    // New notes for each part, if notes can be written.
+    const ModelSpec *notes = findModel(m_ctx.settings->notesModel());
+    for (const QString &id : {firstId, secondId})
+        if (notes && notes->installed() && m_ctx.store->get(id).hasTranscript())
+            m_ctx.processing->writeNotes(id);
+    Q_EMIT changed(firstId);
+    Q_EMIT changed(secondId);
+    m_meeting = {};  // reopen from disk: the meeting changed under us
+    open(firstId);
 }
 
 void MeetingView::updateFillers()
