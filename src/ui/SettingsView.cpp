@@ -230,6 +230,11 @@ SettingsView::SettingsView(AppContext ctx, QWidget *parent) : QWidget(parent), m
                               "your meetings is sent."),
                            "Muted"));
     }
+    toggle(tr("Stop recording when the call ends"), ctx.settings->autoStopWhenCallEnds(),
+           &Settings::setAutoStopWhenCallEnds);
+    v->addWidget(label(tr("When the meeting app stops using your microphone (you left the call) or is closed, "
+                          "AfterLine waits 30 seconds, then stops and saves. You can keep recording instead."),
+                       "Muted"));
     toggle(tr("Suggest recording when a call starts"), ctx.settings->suggestRecording(),
            &Settings::setSuggestRecording);
     v->addWidget(label(tr("When Zoom, Teams, Slack, Discord or a browser starts using your microphone, AfterLine "

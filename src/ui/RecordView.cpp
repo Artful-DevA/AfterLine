@@ -68,7 +68,16 @@ RecordView::RecordView(AppContext ctx, QWidget *parent) : QWidget(parent), m_ctx
     connect(ctx.recording, &RecordingController::sourcesChanged, this, &RecordView::reloadSources);
     connect(ctx.recording, &RecordingController::warning, this, &RecordView::showWarning);
     connect(ctx.recording, &RecordingController::warningCleared, this, [this] { m_warning->hide(); });
+    connect(ctx.recording, &RecordingController::autoStopPending, this, [this](const QString &app, int seconds) {
+        m_autoStopApp = app;
+        m_autoStopSeconds = seconds;
+        m_autoStopSince.start();
+        m_autoStop->show();
+        tick();
+    });
+    connect(ctx.recording, &RecordingController::autoStopCancelled, this, [this] { m_autoStop->hide(); });
     connect(ctx.recording, &RecordingController::recordingStopped, this, [this](const QString &id) {
+        m_autoStop->hide();
         showRecording(false);
         Q_EMIT stopped(id);
     });
@@ -355,6 +364,34 @@ QWidget *RecordView::buildRecording()
     wl->addWidget(close, 0, Qt::AlignTop);
     m_warning->hide();
     left->addWidget(m_warning);
+
+    // The call seems to be over: stopping soon, unless the person says no.
+    m_autoStop = new QWidget;
+    m_autoStop->setObjectName("Banner");
+    m_autoStop->setAttribute(Qt::WA_StyledBackground);
+    m_autoStop->setFixedWidth(330);
+    {
+        auto *al = new QVBoxLayout(m_autoStop);
+        al->setContentsMargins(14, 12, 14, 12);
+        al->setSpacing(8);
+        m_autoStopText = label({});
+        m_autoStopText->setWordWrap(true);
+        al->addWidget(m_autoStopText);
+        auto *keep = new QPushButton(tr("Keep recording"));
+        keep->setObjectName("Primary");
+        keep->setCursor(Qt::PointingHandCursor);
+        connect(keep, &QPushButton::clicked, this, [this] { m_ctx.recording->keepRecording(); });
+        auto *stopNow = new QPushButton(tr("Stop now"));
+        stopNow->setCursor(Qt::PointingHandCursor);
+        connect(stopNow, &QPushButton::clicked, this, [this] { m_ctx.recording->stop(); });
+        auto *row = new QHBoxLayout;
+        row->addWidget(keep);
+        row->addWidget(stopNow);
+        row->addStretch();
+        al->addLayout(row);
+    }
+    m_autoStop->hide();
+    left->addWidget(m_autoStop);
     auto *safe = label(tr("Audio is written to disk continuously. Closing the window keeps recording in the "
                           "background."),
                        "Muted");
@@ -700,6 +737,12 @@ void RecordView::showRecording(bool recording)
 
 void RecordView::tick()
 {
+    if (m_autoStop && m_autoStop->isVisible()) {
+        const int left = std::max(0, m_autoStopSeconds - int(m_autoStopSince.elapsed() / 1000));
+        m_autoStopText->setText(tr("<b>The call in %1 seems to have ended.</b><br>AfterLine will stop and save the "
+                                   "recording in %2 s.")
+                                    .arg(m_autoStopApp.toHtmlEscaped()).arg(left));
+    }
     if (!m_ctx.recording->recording()) {
         m_previewMeter->setLevel(m_ctx.recording->microphonePreviewLevel());
         return;

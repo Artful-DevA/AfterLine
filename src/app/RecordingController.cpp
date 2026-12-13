@@ -60,6 +60,18 @@ const KnownApp kKnownApps[] = {
 };
 
 // Lower-case executable names without ".exe".
+// Apps that hold calls; browsers too, for Meet, Teams on the web and the like.
+bool isCallApp(const QString &key)
+{
+    static const QStringList callApps = {"zoom", "teams", "slack", "discord", "skype", "webex", "signal",
+                                         "telegram", "element", "jitsi", "firefox", "chrome", "chromium",
+                                         "brave", "msedge", "vivaldi", "opera"};
+    for (const auto &a : callApps)
+        if (key.contains(a, Qt::CaseInsensitive))
+            return true;
+    return false;
+}
+
 QSet<QString> runningProcesses()
 {
     QSet<QString> names;
@@ -68,6 +80,17 @@ QSet<QString> runningProcesses()
     return names;
 }
 #else
+bool isCallApp(const QString &key)
+{
+    static const QStringList callApps = {"zoom", "teams", "slack", "discord", "skype", "webex", "signal",
+                                         "telegram", "element", "jitsi", "firefox", "chrome", "chromium",
+                                         "brave", "msedge", "vivaldi", "opera"};
+    for (const auto &a : callApps)
+        if (key.contains(a, Qt::CaseInsensitive))
+            return true;
+    return false;
+}
+
 const KnownApp kKnownApps[] = {
     {"firefox", "bin:firefox", "Firefox", "firefox"},
     {"chrome", "bin:chrome", "Google Chrome", "google-chrome"},
@@ -141,18 +164,12 @@ void RecordingController::detectCalls()
         return;
     // Apps that hold calls. Browsers too, for Meet, Teams on the web and
     // the like; the suggestion is only a notification and is off by default.
-    static const QStringList callApps = {"zoom", "teams", "slack", "discord", "skype", "webex", "signal",
-                                         "telegram", "element", "jitsi", "firefox", "chrome", "chromium",
-                                         "brave", "msedge", "vivaldi", "opera"};
     QSet<QString> now;
     for (const auto &n : m_graph.nodes()) {
         if (n.ours || n.mediaClass != "Stream/Input/Audio")
             continue;
         const QString key = QString::fromStdString(audio::appKey(n));
-        bool call = false;
-        for (const auto &a : callApps)
-            call |= key.contains(a, Qt::CaseInsensitive);
-        if (!call)
+        if (!isCallApp(key))
             continue;
         now.insert(key);
         if (!m_callApps.contains(key) && !recording())
@@ -337,6 +354,13 @@ bool RecordingController::start(const SourceOption &computer, const SourceOption
         return false;
     }
     m_lastComputer = {};
+    m_autoStopSuppressed = false;
+    m_autoStopPending = false;
+    m_callAppsInRecording.clear();
+    m_callGoneFor.invalidate();
+    m_sourceSeenRunning = false;
+    m_sourceAppKey = computer.kind == CaptureStream::Kind::Application ? computer.target : QString();
+    m_sourceAppLabel = computer.label;
     m_lastMicrophone = {};
     m_lastBootDelta = bootMinusMonotonicMs();
     m_lowDiskWarned = false;
@@ -394,6 +418,101 @@ QString RecordingController::stop()
     Q_EMIT warningCleared();
     Q_EMIT recordingStopped(id);
     return id;
+}
+
+// Is the process behind an app key ("bin:zoom") running?
+static bool appRunning(const QString &key, const QSet<QString> &procs)
+{
+    if (!key.startsWith("bin:"))
+        return true;  // unknown: never treat as closed
+    const QString name = key.mid(4);
+    for (const QString &p : procs)
+        if (p.compare(name, Qt::CaseInsensitive) == 0 ||
+            QString::fromStdString(audio::appKey([&] {
+                audio::NodeInfo n;
+                n.appBinary = p.toStdString();
+                return n;
+            }())) == key)
+            return true;
+    return false;
+}
+
+void RecordingController::checkCallEnded()
+{
+    if (!m_recorder)
+        return;
+    if (!m_autoStopEnabled || m_autoStopSuppressed || paused()) {
+        if (m_autoStopPending) {
+            m_autoStopPending = false;
+            Q_EMIT autoStopCancelled();
+        }
+        m_callGoneFor.invalidate();
+        return;
+    }
+    // Call apps using the microphone right now.
+    QHash<QString, QString> active;
+    for (const auto &n : m_graph.nodes()) {
+        if (n.ours || n.mediaClass != "Stream/Input/Audio")
+            continue;
+        const QString key = QString::fromStdString(audio::appKey(n));
+        if (isCallApp(key))
+            active.insert(key, QString::fromStdString(audio::appDisplayName(n)));
+    }
+    for (auto it = active.begin(); it != active.end(); ++it)
+        m_callAppsInRecording.insert(it.key(), it.value());
+    bool inCall = false;
+    for (auto it = m_callAppsInRecording.begin(); it != m_callAppsInRecording.end(); ++it)
+        inCall |= active.contains(it.key());
+
+    // Recording one application: closing it ends the call too.
+    bool sourceClosed = false;
+    if (!m_sourceAppKey.isEmpty()) {
+        const bool running = appRunning(m_sourceAppKey, runningProcesses());
+        m_sourceSeenRunning |= running;
+        sourceClosed = m_sourceSeenRunning && !running;
+    }
+    const bool ended = sourceClosed || (!m_callAppsInRecording.isEmpty() && !inCall);
+    if (!ended) {
+        m_callGoneFor.invalidate();
+        if (m_autoStopPending) {
+            m_autoStopPending = false;
+            event("auto-stop-cancelled", tr("The call continued; recording goes on"));
+            Q_EMIT autoStopCancelled();
+        }
+        return;
+    }
+    if (!m_callGoneFor.isValid())
+        m_callGoneFor.start();
+    // A few seconds' grace: apps briefly reopen the microphone.
+    if (!m_autoStopPending && m_callGoneFor.elapsed() >= 5000) {
+        m_autoStopPending = true;
+        m_autoStopLabel = sourceClosed ? m_sourceAppLabel
+                                       : (m_callAppsInRecording.isEmpty() ? m_sourceAppLabel
+                                                                          : m_callAppsInRecording.begin().value());
+        m_autoStopCountdown.start();
+        event("call-ended", sourceClosed ? tr("%1 was closed").arg(m_autoStopLabel)
+                                         : tr("The call in %1 ended").arg(m_autoStopLabel));
+        Q_EMIT autoStopPending(m_autoStopLabel, 30);
+    }
+    if (m_autoStopPending && m_autoStopCountdown.elapsed() >= 30000) {
+        m_autoStopPending = false;
+        event("auto-stopped", tr("Stopped automatically after the call ended"));
+        const QString label = m_autoStopLabel;
+        const QString id = stop();
+        Q_EMIT autoStopped(label, id);
+    }
+}
+
+void RecordingController::keepRecording()
+{
+    if (!m_recorder)
+        return;
+    m_autoStopSuppressed = true;
+    if (m_autoStopPending) {
+        m_autoStopPending = false;
+        event("auto-stop-cancelled", tr("Kept recording after the call ended"));
+        Q_EMIT autoStopCancelled();
+    }
 }
 
 bool RecordingController::microphoneOn() const
@@ -493,6 +612,10 @@ void RecordingController::poll()
     if (!m_recorder)
         return;
     const auto st = m_recorder->status();
+    if (++m_pollCount % 5 == 0)  // once a second
+        checkCallEnded();
+    if (!m_recorder)
+        return;  // stopped because the call ended
     watchTrack(st.computer, m_lastComputer, false);
     watchTrack(st.microphone, m_lastMicrophone, true);
 

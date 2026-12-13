@@ -12,6 +12,7 @@
 #include "audio/Recorder.h"
 
 #include <QElapsedTimer>
+#include <QHash>
 #include <QLockFile>
 #include <QObject>
 #include <QSet>
@@ -49,6 +50,11 @@ public:
     // is used when the recording started without one.
     bool setMicrophoneOn(bool on, const SourceOption *microphone, QString *error);
     bool microphoneOn() const;
+    // Stop and save by itself when the call being recorded ends (the call app
+    // stops using the microphone, or the recorded app closes), after a
+    // 30-second countdown that keepRecording() cancels.
+    void setAutoStopWhenCallEnds(bool on) { m_autoStopEnabled = on; }
+    void keepRecording();
     void pause();
     void resume();
     // Stops and saves. Returns the meeting id.
@@ -76,11 +82,16 @@ Q_SIGNALS:
     void warningCleared();
     // A call app (or browser) started using the microphone while not recording.
     void callDetected(const QString &appLabel, const QString &sourceKey);
+    // The call seems to have ended: stopping in `seconds` unless cancelled.
+    void autoStopPending(const QString &appLabel, int seconds);
+    void autoStopCancelled();
+    void autoStopped(const QString &appLabel, const QString &meetingId);
 
 private:
     void poll();
     void checkAudioSetup();
     void detectCalls();
+    void checkCallEnded();
     QSet<QString> m_callApps;  // apps seen using the microphone
     void event(const QString &type, const QString &message);
     void watchTrack(const audio::TrackStatus &now, audio::TrackStatus &before, bool microphone);
@@ -101,6 +112,16 @@ private:
     QElapsedTimer m_micToggled;  // no "no sound" warning right after turning the mic on
     std::unique_ptr<audio::CaptureStream> m_preview;
     std::atomic<float> m_previewLevel{0.f};
+    // Auto-stop when the call ends.
+    bool m_autoStopEnabled = true;
+    bool m_autoStopSuppressed = false;  // "Keep recording" was chosen
+    bool m_autoStopPending = false;
+    QString m_autoStopLabel;
+    QHash<QString, QString> m_callAppsInRecording;  // app key -> name, seen in the call
+    QString m_sourceAppKey, m_sourceAppLabel;       // when recording one application
+    bool m_sourceSeenRunning = false;
+    QElapsedTimer m_callGoneFor, m_autoStopCountdown;
+    int m_pollCount = 0;
 };
 
 }  // namespace afterline

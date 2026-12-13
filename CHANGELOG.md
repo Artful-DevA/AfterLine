@@ -6,6 +6,12 @@ All notable changes to AfterLine are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Recording stops by itself when the call ends: when the meeting app (Zoom, Teams, Meet in a browser, Discord, ...) stops using the microphone or is closed, a 30-second countdown appears with "Keep recording"; rejoining cancels it. On by default; Settings → General.
+
+### Fixed
+- Notes no longer show the model's internal references such as "(refs: K15, A5)", including notes already written. A presentation that gets feedback is recognised as a feedback session rather than a sales call.
+
 ## [0.2.5] - 2026-12-05
 
 ### Changed

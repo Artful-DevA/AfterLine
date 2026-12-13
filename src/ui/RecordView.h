@@ -5,6 +5,7 @@
 #include "app/RecordingController.h"
 
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QWidget>
 
 class QCheckBox;
@@ -74,6 +75,12 @@ private:
     LevelMeter *m_computerMeter, *m_micMeter;
     QWidget *m_warning;
     QLabel *m_warningTitle, *m_warningText;
+    // "The call ended: stopping in 30 s" with Keep recording.
+    QWidget *m_autoStop = nullptr;
+    QLabel *m_autoStopText = nullptr;
+    QString m_autoStopApp;
+    QElapsedTimer m_autoStopSince;
+    int m_autoStopSeconds = 0;
     QPushButton *m_pause, *m_stop;
     // Live transcript
     QTextBrowser *m_live;
