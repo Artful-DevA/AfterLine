@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "ui/TranscriptView.h"
+#include "core/Export.h"
 
 #include "ui/Dialogs.h"
 #include "ui/Icons.h"
@@ -12,6 +13,9 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QTimer>
+#include <QGuiApplication>
+#include <QClipboard>
 #include <QListView>
 #include <QMouseEvent>
 #include <QPainter>
@@ -241,6 +245,22 @@ TranscriptView::TranscriptView(QWidget *parent) : QWidget(parent)
     m_info = label(tr("Click a time to play · double-click to correct"), "Muted");
     m_info->setWordWrap(false);
     bar->addWidget(m_info);
+    m_copy = new QPushButton(icon("copy"), tr("Copy"));
+    m_copy->setToolTip(tr("Copy the whole transcript, with times and who spoke"));
+    m_copy->setCursor(Qt::PointingHandCursor);
+    connect(m_copy, &QPushButton::clicked, this, [this] {
+        if (m_model->transcript().isEmpty())
+            return;
+        QGuiApplication::clipboard()->setText(transcriptToText(m_model->transcript()));
+        m_copy->setText(tr("Copied"));
+        m_copy->setIcon(icon("check", Theme::color(Token::Success)));
+        QTimer::singleShot(2000, m_copy, [this] {
+            m_copy->setText(tr("Copy"));
+            m_copy->setIcon(icon("copy"));
+        });
+    });
+    bar->addSpacing(8);
+    bar->addWidget(m_copy);
     v->addLayout(bar);
 
     m_model = new TranscriptModel(this);

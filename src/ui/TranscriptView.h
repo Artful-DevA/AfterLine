@@ -58,6 +58,7 @@ private:
     void findNext(int direction);
     QString m_path;
     TranscriptModel *m_model;
+    QPushButton *m_copy = nullptr;
     QListView *m_list;
     QLineEdit *m_find;
     QLabel *m_findCount;
