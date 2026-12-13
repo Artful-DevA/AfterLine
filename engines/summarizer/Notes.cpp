@@ -332,8 +332,8 @@ QJsonObject validateClassification(const QJsonObject &raw, const QStringList &fo
 
 QStringList meetingTypes()
 {
-    return {"team_meeting", "one_on_one", "planning", "status_update", "sales_call", "customer_call",
-            "interview", "workshop", "brainstorm", "lecture", "webinar", "other"};
+    return {"team_meeting", "one_on_one", "planning", "status_update", "feedback_session", "sales_call",
+            "customer_call", "interview", "workshop", "brainstorm", "lecture", "webinar", "other"};
 }
 
 QString synthesisGrammar()
@@ -362,8 +362,10 @@ QString synthesisSystemPrompt(const QString &languageCode)
         "Steps:\n"
         "0. who: one sentence on who took part and in what role (\"Dana, head of operations at Brightline, "
         "and you, offering AfterLine\"), from the facts.\n"
-        "1. meeting_type: what kind of conversation this was, judged from who took part. Signs: someone offers a product or service and "
-        "the other side describes their needs, budget or buying process = sales_call; an existing customer "
+        "1. meeting_type: what kind of conversation this was, judged from who took part. Signs: someone shows "
+        "their own work (a presentation, pitch rehearsal, design, draft, demo) and the others react with "
+        "feedback = feedback_session; someone is trying to sell a product or service and "
+        "the other side describes their needs, budget or buying process = sales_call (only then); an existing customer "
         "raising issues or giving feedback = customer_call; one person presenting to an audience = lecture or "
         "webinar; colleagues coordinating their own work = team_meeting, planning or status_update; two people "
         "about one person's work and growth = one_on_one.\n"
@@ -385,6 +387,7 @@ QString synthesisSystemPrompt(const QString &languageCode)
         "- interviews: background, strengths, concerns, notable answers.\n"
         "- workshops and brainstorms: ideas, methods and frameworks, outcomes.\n"
         "- lectures and webinars: core concepts, frameworks, examples and figures, takeaways to apply.\n"
+        "Never write the ids (K3, A1, ...) in the text: they belong only in \"refs\".\n"
         "Write like a sharp colleague taking notes for a friend: natural, specific sentences. Not \"The speaker "
         "discussed X\" but what was actually said about X. Keep who said what when the facts name people; "
         "\"You\" is the person who recorded.\n"
@@ -441,6 +444,21 @@ QString synthesisUserPrompt(const QString &title, const QJsonObject &merged, QHa
     return text + "\nWrite the notes as JSON.";
 }
 
+// Fact ids the model sometimes writes into the text ("(refs: K15, A5)",
+// "[K3]"): the app shows timestamps instead.
+QString dropIdMentions(QString text)
+{
+    static const QRegularExpression ids(
+        R"(\s*[\(\[]\s*(?:(?:refs?|ids?|sources?|see)\s*:?\s*)?[KDAQT]\d{1,3}(?:\s*[,;/&]\s*(?:and\s+)?[KDAQT]\d{1,3})*\s*[\)\]])"
+        R"(|\s*\b(?:refs?|sources?)\s*:\s*[KDAQT]\d{1,3}(?:\s*[,;/]\s*[KDAQT]\d{1,3})*)",
+        QRegularExpression::CaseInsensitiveOption);
+    text.remove(ids);
+    text = text.trimmed();
+    while (text.endsWith(',') || text.endsWith(';') || text.endsWith(':'))
+        text.chop(1);
+    return text.trimmed();
+}
+
 // Intensifiers a small model likes to add: removed unless the facts used them.
 QString dropUnsupportedIntensifiers(QString text, const QString &facts)
 {
@@ -474,7 +492,7 @@ QJsonObject validateSynthesis(const QJsonObject &raw, const QHash<QString, QJson
         QString facts;
         for (const auto r : p["refs"].toArray())
             facts += refs.value(r.toString())["text"].toString() + ' ' + refs.value(r.toString())["task"].toString();
-        const QString text = dropUnsupportedIntensifiers(p["text"].toString().trimmed(), facts);
+        const QString text = dropUnsupportedIntensifiers(dropIdMentions(p["text"].toString()), facts);
         if (text.isEmpty())
             return false;
         QJsonArray ids, sources;
@@ -519,7 +537,7 @@ QJsonObject validateSynthesis(const QJsonObject &raw, const QHash<QString, QJson
     out["meeting_type"] = meetingTypes().contains(type) ? type : QStringLiteral("other");
     out["who"] = raw["who"].toString().trimmed();
     out["title"] = raw["title"].toString().trimmed();
-    out["gist"] = dropUnsupportedIntensifiers(raw["gist"].toString().trimmed(), allFacts);
+    out["gist"] = dropUnsupportedIntensifiers(dropIdMentions(raw["gist"].toString()), allFacts);
     QJsonArray essentials;
     for (const auto v : raw["essentials"].toArray()) {
         QJsonObject p;

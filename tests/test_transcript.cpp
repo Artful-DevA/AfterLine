@@ -212,6 +212,18 @@ private Q_SLOTS:
             refs);
         QCOMPARE(loud["gist"].toString(), QString("A gap in budgeting."));
         QCOMPARE(loud["essentials"].toArray()[0].toObject()["text"].toString(), QString("Budget of 15 dollars."));
+        // Fact ids written into the text are removed; the timestamps show instead.
+        const QJsonObject idy = notes::validateSynthesis(
+            QJsonObject{{"gist", "Feedback on the pitch (refs: K1, A1)."},
+                        {"essentials", QJsonArray{
+                            QJsonObject{{"text", "Reduce slides to five or fewer (refs: K1, K2)."}, {"refs", QJsonArray{"K1"}}},
+                            QJsonObject{{"text", "Fix the typo [K2] in the header, refs: K2"}, {"refs", QJsonArray{"K2"}}}}}},
+            refs);
+        QCOMPARE(idy["gist"].toString(), QString("Feedback on the pitch."));
+        QCOMPARE(idy["essentials"].toArray()[0].toObject()["text"].toString(), QString("Reduce slides to five or fewer."));
+        QCOMPARE(idy["essentials"].toArray()[1].toObject()["text"].toString(), QString("Fix the typo in the header"));
+        QCOMPARE(notes::validateSynthesis(QJsonObject{{"meeting_type", "feedback_session"}}, refs)["meeting_type"].toString(),
+                 QString("feedback_session"));
         // An unknown type is not trusted.
         QCOMPARE(notes::validateSynthesis(QJsonObject{{"meeting_type", "party"}}, refs)["meeting_type"].toString(),
                  QString("other"));
@@ -241,6 +253,13 @@ private Q_SLOTS:
         QVERIFY(md.indexOf("## Essentials") < md.indexOf("## Budget"));
         QVERIFY(md.indexOf("## Next steps") < md.indexOf("## Detailed notes"));
         QVERIFY(!notesToMarkdown(n, true, {}, false).contains("Detail A"));
+        // Ids a model typed into older notes are not shown.
+        QJsonArray ess = n.data["essentials"].toArray();
+        QJsonObject e0 = ess[0].toObject();
+        e0["text"] = "Pilot with 10 dispatchers (refs: K15, A5).";
+        ess[0] = e0;
+        n.data["essentials"] = ess;
+        QVERIFY(notesToMarkdown(n).contains("- Pilot with 10 dispatchers. [1:00]"));
     }
 
     void dropsNotesWithoutValidCitations()

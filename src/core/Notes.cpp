@@ -7,6 +7,7 @@
 #include <QCoreApplication>
 #include <QHash>
 #include <QJsonArray>
+#include <QRegularExpression>
 
 #include <algorithm>
 
@@ -72,7 +73,7 @@ QString meetingTypeName(const QString &type)
 {
     static const QHash<QString, const char *> names = {
         {"team_meeting", "Team meeting"}, {"one_on_one", "One-on-one"}, {"planning", "Planning"},
-        {"status_update", "Status update"}, {"sales_call", "Sales call"}, {"customer_call", "Customer call"},
+        {"status_update", "Status update"}, {"feedback_session", "Feedback session"}, {"sales_call", "Sales call"}, {"customer_call", "Customer call"},
         {"interview", "Interview"}, {"workshop", "Workshop"}, {"brainstorm", "Brainstorm"},
         {"lecture", "Lecture"}, {"webinar", "Webinar"},
     };
@@ -83,6 +84,19 @@ QString meetingTypeName(const QString &type)
 int detailedPointCount(const MeetingNotes &notes) { return notes.data["key_points"].toArray().size(); }
 
 namespace {
+
+// Notes written by 0.2.5 can contain fact ids the model typed into the text
+// ("(refs: K15, A5)"); they are not shown.
+QString withoutIds(const QString &text)
+{
+    static const QRegularExpression ids(
+        R"(\s*[\(\[]\s*(?:(?:refs?|ids?|sources?|see)\s*:?\s*)?[KDAQT]\d{1,3}(?:\s*[,;/&]\s*(?:and\s+)?[KDAQT]\d{1,3})*\s*[\)\]])"
+        R"(|\s*\b(?:refs?|sources?)\s*:\s*[KDAQT]\d{1,3}(?:\s*[,;/]\s*[KDAQT]\d{1,3})*)",
+        QRegularExpression::CaseInsensitiveOption);
+    QString t = text;
+    t.remove(ids);
+    return t.trimmed();
+}
 
 // " [1:20](…) · [4:05](…)" for every moment a point comes from (at most 3).
 QString stamps(const QJsonObject &item, bool links)
@@ -169,14 +183,14 @@ QString notesToMarkdown(const MeetingNotes &notes, bool links, const QSet<QStrin
 
     // 1. In 30 seconds: what this was and what is worth remembering.
     const QString type = meetingTypeName(d["meeting_type"].toString());
-    const QString gist = d["gist"].toString(d["summary"].toString());
+    const QString gist = withoutIds(d["gist"].toString(d["summary"].toString()));
     if (!gist.isEmpty())
         md += (type.isEmpty() ? QString() : "**" + type + "** · ") + escape(gist) + "\n\n";
     const QJsonArray essentials = d["essentials"].toArray();
     if (!essentials.isEmpty()) {
         md += "## " + tr("Essentials") + "\n\n";
         for (const auto v : essentials)
-            md += "- " + escape(v.toObject()["text"].toString()) + stamps(v.toObject(), links) + "\n";
+            md += "- " + escape(withoutIds(v.toObject()["text"].toString())) + stamps(v.toObject(), links) + "\n";
         md += "\n";
     }
 
@@ -186,7 +200,7 @@ QString notesToMarkdown(const MeetingNotes &notes, bool links, const QSet<QStrin
         const QString heading = t["rest"].toBool() ? tr("Also discussed") : t["heading"].toString();
         md += "## " + escape(heading) + "\n\n";
         for (const auto p : t["points"].toArray())
-            md += "- " + escape(p.toObject()["text"].toString()) + stamps(p.toObject(), links) + "\n";
+            md += "- " + escape(withoutIds(p.toObject()["text"].toString())) + stamps(p.toObject(), links) + "\n";
         md += "\n";
     }
     appendStructured(md, d, links, done, false);
