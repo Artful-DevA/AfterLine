@@ -7,6 +7,7 @@ All notable changes to AfterLine are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Filler words on every meeting: a row above the tabs shows how many you and the others used (and per minute), with each side's words under Details. Same context rules as the recap, plus your own words. The recap also compares your filler words with everyone else's.
 - Recording stops by itself when the call ends: when the meeting app (Zoom, Teams, Meet in a browser, Discord, ...) stops using the microphone or is closed, a 30-second countdown appears with "Keep recording"; rejoining cancels it. On by default; Settings → General.
 
 ### Fixed

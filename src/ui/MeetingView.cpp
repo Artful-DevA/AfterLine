@@ -2,6 +2,7 @@
 #include "ui/MeetingView.h"
 
 #include "app/ModelCatalog.h"
+#include "app/Recap.h"
 #include "app/RecordingController.h"
 #include "app/Settings.h"
 #include "audio/Player.h"
@@ -174,6 +175,41 @@ MeetingView::MeetingView(AppContext ctx, QWidget *parent) : QWidget(parent), m_c
     bl->addWidget(m_bannerCancel);
     v->addWidget(m_banner);
 
+    // Filler words: a one-line summary, the words on request.
+    m_fillers = new QWidget;
+    m_fillers->setObjectName("FillerBar");
+    m_fillers->setAttribute(Qt::WA_StyledBackground);
+    {
+        auto *fv = new QVBoxLayout(m_fillers);
+        fv->setContentsMargins(14, 8, 8, 8);
+        fv->setSpacing(6);
+        auto *fh = new QHBoxLayout;
+        fh->setSpacing(10);
+        auto *fi = new QLabel;
+        fi->setPixmap(icon("waveform", Theme::color(Token::Accent)).pixmap(16, 16));
+        fh->addWidget(fi);
+        m_fillerSummary = label({});
+        m_fillerSummary->setTextFormat(Qt::RichText);
+        fh->addWidget(m_fillerSummary, 1);
+        m_fillerToggle = new QPushButton(tr("Details"));
+        m_fillerToggle->setObjectName("LinkButton");
+        m_fillerToggle->setFlat(true);
+        m_fillerToggle->setCursor(Qt::PointingHandCursor);
+        fh->addWidget(m_fillerToggle);
+        fv->addLayout(fh);
+        m_fillerDetails = label({});
+        m_fillerDetails->setTextFormat(Qt::RichText);
+        m_fillerDetails->setWordWrap(true);
+        m_fillerDetails->hide();
+        fv->addWidget(m_fillerDetails);
+        connect(m_fillerToggle, &QPushButton::clicked, this, [this] {
+            m_fillerDetails->setVisible(!m_fillerDetails->isVisible());
+            m_fillerToggle->setText(m_fillerDetails->isVisible() ? tr("Hide") : tr("Details"));
+        });
+    }
+    m_fillers->hide();
+    v->addWidget(m_fillers);
+
     // Tabs
     m_tabs = new QTabWidget;
     m_tabs->setDocumentMode(true);
@@ -310,6 +346,56 @@ void MeetingView::closeMeeting()
     m_meeting = {};
 }
 
+void MeetingView::updateFillers()
+{
+    Transcript t;
+    if (!m_meeting.hasTranscript() || !t.load(m_meeting.path("transcript.json")) || t.isEmpty()) {
+        m_fillers->hide();
+        return;
+    }
+    const auto [you, others] = meetingFillers(t, m_ctx.settings->ownFillerWords());
+    const QLocale loc;
+    auto side = [&](const QString &who, const FillerSummary &s) {
+        if (s.minutes < 0.2)
+            return QString();
+        QString out = QString("<b>%1</b> %2").arg(who.toHtmlEscaped(), loc.toString(s.total));
+        if (s.perMinute() > 0)
+            out += QString(" <span style='color:%1'>(%2 / min)</span>")
+                       .arg(Theme::hex(Token::Muted), loc.toString(s.perMinute(), 'f', 1));
+        return out;
+    };
+    QStringList parts;
+    const bool hasMic = you.minutes >= 0.2;
+    if (hasMic)
+        parts << side(tr("You"), you);
+    if (others.minutes >= 0.2)
+        parts << side(hasMic ? tr("Others") : tr("Everyone"), others);
+    if (parts.isEmpty()) {
+        m_fillers->hide();
+        return;
+    }
+    m_fillerSummary->setText(tr("Filler words") + " &nbsp;·&nbsp; " + parts.join(" &nbsp;·&nbsp; "));
+    auto words = [&](const QString &who, const FillerSummary &s) {
+        if (s.minutes < 0.2)
+            return QString();
+        QStringList w;
+        for (int i = 0; i < s.words.size() && i < 8; ++i)
+            w << QString("%1 <b>%2</b>").arg(s.words[i].first.toHtmlEscaped()).arg(s.words[i].second);
+        return QString("<b>%1:</b> %2").arg(who.toHtmlEscaped(),
+                                           w.isEmpty() ? tr("none") : w.join(" &nbsp;·&nbsp; "));
+    };
+    QStringList detail;
+    if (hasMic)
+        detail << words(tr("You"), you);
+    if (others.minutes >= 0.2)
+        detail << words(hasMic ? tr("Others") : tr("Everyone"), others);
+    m_fillerDetails->setText(detail.join("<br>") + "<br><span style='color:" + Theme::hex(Token::Muted) + "'>" +
+                             tr("Counted only where they are padding (“it was, like, hard”), not where they mean "
+                                "something (“I like it”). Add your own in Settings.") +
+                             "</span>");
+    m_fillers->show();
+}
+
 void MeetingView::reload()
 {
     if (!m_meeting.id.isEmpty())
@@ -332,6 +418,7 @@ void MeetingView::reload()
         m_folderChip->setIcon(icon(f.icon, folderColor(f.color)));
     }
     updateFolderNote();
+    updateFillers();
     if (!m_meeting.tags.isEmpty())
         meta << "#" + m_meeting.tags.join(" #");
     m_meta->setText(meta.join("  ·  "));

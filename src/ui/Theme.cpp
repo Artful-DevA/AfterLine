@@ -185,6 +185,7 @@ QToolButton::menu-indicator, QPushButton::menu-indicator { image: none; width: 0
   font-size: 9.5pt; font-weight: 600; }
 #FolderChip:hover { border-color: @borderStrong; }
 #FolderNote { background: @accentSoftTrans; border-radius: 10px; }
+#FillerBar { background: @surface; border: 1px solid @border; border-radius: 10px; }
 #RecapPromo { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 @accent, stop:1 @accentHover); border: 0; border-radius: 18px; min-height: 86px; }
 #RecapPromo:hover { background: @accentHover; }
 #RecapPromoTitle { color: @onAccent; background: transparent; font-family: 'DM Serif Display', serif; font-size: 19pt; font-weight: 400; }

@@ -254,6 +254,28 @@ private Q_SLOTS:
         QCOMPARE(count("At the end of the day, it works.", {"at the end of the day"}), 1);
     }
 
+    void countsFillerWordsForYouAndOthers()
+    {
+        Transcript t;
+        auto seg = [](int id, const char *src, const char *text) {
+            TranscriptSegment s;
+            s.id = id;
+            s.start = id * 30;
+            s.end = id * 30 + 30;
+            s.source = src;
+            s.text = text;
+            return s;
+        };
+        t.segments = {seg(0, "microphone", "It was, like, honestly, a lot. Basically, um, we shipped."),
+                      seg(1, "computer", "Great. I like it. It was, you know, quick."),
+                      seg(2, "microphone", "I actually think so.")};
+        const auto [you, others] = meetingFillers(t);
+        QCOMPARE(you.total, 4);  // like, honestly, basically, um
+        QCOMPARE(others.total, 1);  // you know
+        QCOMPARE(you.minutes, 1.0);
+        QCOMPARE(others.words.first().first, QString("you know"));
+    }
+
     void computesTheYearRecap()
     {
         MeetingStore store;

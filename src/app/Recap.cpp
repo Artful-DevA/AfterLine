@@ -137,13 +137,32 @@ QList<QPair<QString, int>> countFillers(const QString &text, const QStringList &
     return ranked(counts);
 }
 
+QPair<FillerSummary, FillerSummary> meetingFillers(const Transcript &t, const QStringList &ownWords)
+{
+    FillerSummary you, others;
+    QHash<QString, int> youWords, otherWords;
+    for (const auto &s : t.segments) {
+        const bool mine = s.source == "microphone";
+        FillerSummary &side = mine ? you : others;
+        side.minutes += std::max(0.0, s.end - s.start) / 60.0;
+        for (const auto &[word, n] : countFillers(s.text, ownWords)) {
+            (mine ? youWords : otherWords)[word] += n;
+            side.total += n;
+        }
+    }
+    you.words = ranked(youWords);
+    others.words = ranked(otherWords);
+    return {you, others};
+}
+
 Recap computeRecap(const MeetingStore &store, int year, const QStringList &ownFillers)
 {
     Recap r;
     r.year = year;
     QHash<int, double> weekday;
     QHash<QDate, double> perDay;
-    QHash<QString, int> sources, folders, fillers;
+    QHash<QString, int> sources, folders, fillers, othersFillers;
+    int othersFillerTotal = 0;
     double monthSpoke[12] = {}, monthFillers[12] = {};
     bool firstMeeting = true;
     QStringList ids;
@@ -197,6 +216,10 @@ Recap computeRecap(const MeetingStore &store, int year, const QStringList &ownFi
                 }
             } else {
                 r.othersSpokeMinutes += len;
+                for (const auto &[word, n] : countFillers(s.text, ownFillers)) {
+                    othersFillers[word] += n;
+                    othersFillerTotal += n;
+                }
             }
         }
         const int month = local.date().month() - 1;
@@ -254,6 +277,9 @@ Recap computeRecap(const MeetingStore &store, int year, const QStringList &ownFi
         r.topFolderMeetings = topFolders.first().second;
     }
     r.fillers = ranked(fillers);
+    r.othersFillers = ranked(othersFillers);
+    if (r.othersSpokeMinutes > 0.5)
+        r.othersFillersPerMinute = othersFillerTotal / r.othersSpokeMinutes;
     for (const auto &f : r.fillers)
         r.fillerTotal += f.second;
     if (r.youSpokeMinutes > 0.5)

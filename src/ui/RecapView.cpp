@@ -171,7 +171,7 @@ QList<CardContent> cardsFor(const Recap &r)
             c.big = QStringLiteral("“%1”").arg(r.fillers.first().first);
             c.accent = count(r.fillers.first().second, QObject::tr("%1 time"), QObject::tr("%1 times"));
             const int top = r.fillers.first().second;
-            for (int i = 1; i < std::min<int>(5, r.fillers.size()); ++i)  // the runners-up
+            for (int i = 1; i < std::min<int>(4, r.fillers.size()); ++i)  // the runners-up
                 c.bars << Bar{r.fillers[i].first, double(r.fillers[i].second) / top, loc.toString(r.fillers[i].second)};
             if (r.fillersPerMinute > 0) {
                 const double every = 1.0 / r.fillersPerMinute;
@@ -181,6 +181,10 @@ QList<CardContent> cardsFor(const Recap &r)
                                      : QObject::tr("%1 in all, about one every %2 you talked.")
                                            .arg(total, hoursText(every)));
             }
+            if (!r.othersFillers.isEmpty())
+                c.body << QObject::tr("Everyone else: “%1” most, %2 a minute (you: %3).")
+                              .arg(r.othersFillers.first().first, loc.toString(r.othersFillersPerMinute, 'f', 1),
+                                   loc.toString(r.fillersPerMinute, 'f', 1));
         }
         cards.append(c);
     }

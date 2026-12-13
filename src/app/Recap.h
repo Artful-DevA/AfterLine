@@ -13,6 +13,7 @@
 namespace afterline {
 
 class MeetingStore;
+class Transcript;
 
 struct Recap {
     int year = 0;
@@ -31,6 +32,9 @@ struct Recap {
     QList<QPair<QString, int>> fillers;
     int fillerTotal = 0;
     double fillersPerMinute = 0;  // per minute of your own speech
+    // Everyone else's filler words, for comparison.
+    QList<QPair<QString, int>> othersFillers;
+    double othersFillersPerMinute = 0;
     // Per month (index 0 = January): fillers per minute you talked; -1 when
     // you said too little that month to tell.
     QList<double> fillerRateByMonth;
@@ -65,6 +69,16 @@ struct Recap {
 
 // `ownFillers`: words or phrases the person added; they count every time.
 Recap computeRecap(const MeetingStore &store, int year, const QStringList &ownFillers = {});
+// One meeting's filler words, for one side of the conversation.
+struct FillerSummary {
+    int total = 0;
+    double minutes = 0;  // that side's speech
+    QList<QPair<QString, int>> words;  // most used first
+    double perMinute() const { return minutes > 0.5 ? total / minutes : 0; }
+};
+// You (the microphone track) and everyone else (the computer track).
+QPair<FillerSummary, FillerSummary> meetingFillers(const Transcript &t, const QStringList &ownWords = {});
+
 // Filler words and phrases used as padding in a piece of text, judged from
 // context (see Recap.cpp), e.g. {"like": 3, "you know": 1}.
 QList<QPair<QString, int>> countFillers(const QString &text, const QStringList &ownWords = {});

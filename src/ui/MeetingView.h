@@ -82,6 +82,11 @@ private:
     QLabel *m_bannerText;
     QProgressBar *m_bannerProgress;
     QPushButton *m_bannerAction, *m_bannerCancel, *m_bannerReport;
+    // Filler words in this meeting: you and everyone else.
+    QWidget *m_fillers = nullptr;
+    QLabel *m_fillerSummary = nullptr, *m_fillerDetails = nullptr;
+    QPushButton *m_fillerToggle = nullptr;
+    void updateFillers();
     QTabWidget *m_tabs;
     NotesView *m_notes;
     TranscriptView *m_transcript;
