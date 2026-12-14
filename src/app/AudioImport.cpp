@@ -153,11 +153,21 @@ bool decode(const QString &file, const Sink &sink, double *duration, QString *er
     const DWORD audio = DWORD(MF_SOURCE_READER_FIRST_AUDIO_STREAM);
     reader->SetStreamSelection(DWORD(MF_SOURCE_READER_ALL_STREAMS), FALSE);
     reader->SetStreamSelection(audio, TRUE);
+    // Float if the decoder offers it, else 16-bit PCM (uncompressed WAV).
     MFCreateMediaType(&want);
     want->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
     want->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_Float);
-    if (FAILED(reader->SetCurrentMediaType(audio, nullptr, want)) ||
-        FAILED(reader->GetCurrentMediaType(audio, &got))) {
+    bool isFloat = SUCCEEDED(reader->SetCurrentMediaType(audio, nullptr, want));
+    if (!isFloat) {
+        want->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM);
+        want->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
+        if (FAILED(reader->SetCurrentMediaType(audio, nullptr, want))) {
+            *error = tr("This file has no audio Windows can decode.");
+            cleanup();
+            return false;
+        }
+    }
+    if (FAILED(reader->GetCurrentMediaType(audio, &got))) {
         *error = tr("This file has no audio Windows can decode.");
         cleanup();
         return false;
@@ -186,13 +196,15 @@ bool decode(const QString &file, const Sink &sink, double *duration, QString *er
                 BYTE *data = nullptr;
                 DWORD len = 0;
                 if (SUCCEEDED(buf->Lock(&data, nullptr, &len))) {
+                    const size_t bytes = isFloat ? sizeof(float) : sizeof(int16_t);
+                    const size_t frames = len / bytes / channels;
                     const auto *f = reinterpret_cast<const float *>(data);
-                    const size_t frames = len / sizeof(float) / channels;
+                    const auto *s16 = reinterpret_cast<const int16_t *>(data);
                     mono.resize(frames);
                     for (size_t i = 0; i < frames; ++i) {
                         float sum = 0;
                         for (UINT32 ch = 0; ch < channels; ++ch)
-                            sum += f[i * channels + ch];
+                            sum += isFloat ? f[i * channels + ch] : s16[i * channels + ch] / 32768.f;
                         mono[i] = sum / float(channels);
                     }
                     buf->Unlock();

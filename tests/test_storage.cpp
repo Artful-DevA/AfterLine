@@ -423,9 +423,13 @@ private Q_SLOTS:
         QCOMPARE(m.created, QDateTime(QDate(2026, 12, 10), QTime(14, 3, 2)));
         QVERIFY(m.hasComputerAudio());
         QVERIFY(!m.hasMicrophoneAudio());
-        OggOpusReader r;
-        QVERIFY(r.open(m.path(audio::Recorder::kComputerFile).toStdString(), 48000, nullptr));
-        QVERIFY(std::llabs(qint64(r.length()) - 3 * 48000) < 2000);
+        {
+            // Closed again before the meeting is removed (Windows cannot
+            // delete open files).
+            OggOpusReader r;
+            QVERIFY(r.open(m.path(audio::Recorder::kComputerFile).toStdString(), 48000, nullptr));
+            QVERIFY(std::llabs(qint64(r.length()) - 3 * 48000) < 2000);
+        }
         const qint64 peaks = QFileInfo(m.path(audio::Recorder::kComputerPeaks)).size();
         QVERIFY(peaks >= 59 && peaks <= 61);
 
@@ -441,7 +445,7 @@ private Q_SLOTS:
         QVERIFY(!err.isEmpty());
         QVERIFY(!finishImport(store, bad, -1));
         QVERIFY(!store.get(bad).isValid());
-        store.remove(id, nullptr);
+        QVERIFY(store.remove(id, nullptr));
     }
 
     void trimsAMeeting()
