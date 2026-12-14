@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #
 # Builds a portable AppImage in ./dist/. Run as root in the oldest Ubuntu you
 # want to support (the AppImage needs a glibc at least as new as the build's):

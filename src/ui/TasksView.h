@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // My tasks: every action item assigned to you, from all meetings' notes, as
 // one list you can tick off. Each task opens the moment it was said.

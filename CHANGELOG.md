@@ -6,6 +6,9 @@ All notable changes to AfterLine are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Licence: AfterLine is now source-available under the PolyForm Noncommercial License 1.0.0 instead of MIT. The code stays public and can be read, built and changed; during the beta the official builds may be used by anyone, including at work, but AfterLine may not be sold or repackaged. Versions up to 0.2.5 remain under MIT.
+
 ### Added
 - A safety net for numbers in the notes: amounts, percentages and quantities said in the meeting that no part of the notes mentions are listed under "Other figures mentioned", each with the sentence and a link to the moment.
 - A Copy button on the Transcript tab copies the whole transcript, with times and who spoke.

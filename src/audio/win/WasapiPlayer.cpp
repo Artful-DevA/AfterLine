@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // Windows implementation of Player (see Player.h): the two tracks mixed and
 // played through the default output with WASAPI. The output client only runs

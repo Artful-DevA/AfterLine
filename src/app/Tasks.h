@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // Action items from every meeting's notes, in one list: what you (and
 // others) said you would do, with the moment it was said.

@@ -17,7 +17,7 @@ BEGIN
       VALUE "FileDescription", "AfterLine"
       VALUE "ProductName", "AfterLine"
       VALUE "OriginalFilename", "afterline.exe"
-      VALUE "LegalCopyright", "MIT licence"
+      VALUE "LegalCopyright", "Copyright 2026 Artful-DevA. PolyForm Noncommercial 1.0.0"
     END
   END
   BLOCK "VarFileInfo"

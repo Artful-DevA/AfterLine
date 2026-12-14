@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // Tells the user when a newer AfterLine is out. Once a day it asks GitHub for
 // the latest release's version number; nothing about the user or their

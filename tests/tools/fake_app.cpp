@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // Test helper: an "application" that plays a sine tone through PipeWire with
 // a chosen identity, standing in for Firefox, Zoom or a music player in the

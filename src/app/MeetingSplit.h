@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // Splitting one recording into two meetings (two meetings recorded in a row):
 // the audio, the transcript and the meeting's history are cut at one moment;

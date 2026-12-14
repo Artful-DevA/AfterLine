@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // The sidebar: brand, the record button, search, and the meeting library
 // grouped by date. While searching, the list shows matching transcript lines

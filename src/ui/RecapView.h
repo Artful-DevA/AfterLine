@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // "Your year, written down": the year's meetings as a few cards to flip
 // through, each of which can be saved as an image.

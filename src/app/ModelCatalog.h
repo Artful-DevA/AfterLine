@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // The AI models AfterLine knows how to download, verify and use. Each entry
 // pins a file by its SHA-256, so a download (or an imported file) is used only

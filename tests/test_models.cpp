@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The model catalog must be internally consistent: every model pinned by a
 // well-formed hash, downloaded over HTTPS from a known host, with a size.
 #include "app/ModelCatalog.h"

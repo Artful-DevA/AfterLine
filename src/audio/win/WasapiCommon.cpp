@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "audio/win/WasapiCommon.h"
 
 // Defines the property key here (instead of needing an import library).

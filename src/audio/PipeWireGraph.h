@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // A live view of the PipeWire audio graph: devices, application streams,
 // ports and the default devices, kept up to date from the registry.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Maps download targets to GitHub Release assets. Shared by the download
 // redirect and the release-info endpoint.
 export const REPO = 'Artful-DevA/AfterLine';

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // Desktop notifications (the freedesktop.org service that GNOME, KDE,
 // Cinnamon, XFCE and others provide), with buttons such as "Record". Falls

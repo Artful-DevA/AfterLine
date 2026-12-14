@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // Plays a meeting: the computer and microphone tracks mixed together (each
 // with its own volume) through PipeWire, with sample-accurate seeking so a

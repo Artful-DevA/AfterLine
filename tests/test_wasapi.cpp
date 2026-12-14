@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // Windows audio smoke test: the device list, and starting and stopping every
 // kind of capture and playback without crashing or hanging. Build machines

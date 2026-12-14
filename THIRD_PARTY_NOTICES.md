@@ -1,6 +1,7 @@
 # Third-party notices
 
-AfterLine's own code is MIT licensed (see [LICENSE](LICENSE)). It is built on
+AfterLine's own code is source-available under the PolyForm Noncommercial
+License 1.0.0 (see [LICENSE](LICENSE)). It is built on
 the components below. This file is installed with every package
 (`/usr/share/doc/afterline/`) and lists what is redistributed in AfterLine's
 binaries, what is only linked from the system, and what is downloaded by the
@@ -59,7 +60,7 @@ Hugging Face and verifies them against the SHA-256 pinned in
 
 ## Artwork and fonts
 
-- The AfterLine icon and all interface icons were drawn for this project (MIT).
+- The AfterLine icon and all interface icons were drawn for this project and are covered by AfterLine's licence.
 - The desktop application uses the system's fonts, plus DM Serif Display for the year recap (below).
 - The website loads DM Sans and DM Serif Display from Google Fonts (SIL Open Font
   License 1.1).

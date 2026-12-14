@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // Meeting notes as produced by the notes engine (notes.json) and their
 // Markdown form. Timestamps become links of the form "afterline:t=754.2" that

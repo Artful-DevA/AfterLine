@@ -202,5 +202,11 @@ See [SECURITY.md](SECURITY.md).
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Third-party components and models keep their own
+Source-available under the PolyForm Noncommercial License 1.0.0, see
+[LICENSE](LICENSE). You can read, build and change the code, and use it for
+noncommercial purposes. While AfterLine is in beta, the official builds may be
+used by anyone, including at work; selling or repackaging AfterLine is not
+allowed. Versions up to 0.2.5 were released under MIT.
+
+Third-party components and models keep their own
 licences, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

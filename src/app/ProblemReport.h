@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // "Report a problem" / "Suggest an idea": a GitHub issue filled in with what
 // the person wrote and, if they agree, system details and the end of the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // /download/<target>: redirects straight to the matching installer of the
 // latest release (e.g. the Ubuntu 26.04 .deb). When no such installer has been
 // published, the visitor is sent back to the download section, which says so

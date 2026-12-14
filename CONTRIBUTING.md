@@ -68,6 +68,12 @@ recording tests against PipeWire, transcribes a real speech sample offline
 
 ## Pull requests
 
+AfterLine is source-available and will later be sold. By opening a pull
+request you agree that your contribution may be distributed under the licence
+in [LICENSE](LICENSE) and under any other terms the maintainer chooses,
+including paid licences, and you confirm you have the right to contribute it.
+
+
 - Keep each change focused, and add or update tests for behaviour you change.
   Audio changes need a test in `tests/test_pipewire.cpp`.
 - Follow the existing style (C++17, Qt naming, 4-space indentation, 120 columns).

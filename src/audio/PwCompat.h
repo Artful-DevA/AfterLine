@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // Lets AfterLine build against every PipeWire it supports, from 0.3.48
 // (Ubuntu 22.04, Linux Mint 21) to 1.x. Older headers lack a few property

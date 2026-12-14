@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // /api/releases: which installers the latest release actually contains, so
 // the page can mark each download button available or not.
 import { TARGETS, RELEASES_URL, assetFor, classify, latestRelease } from './releases-lib.mjs';

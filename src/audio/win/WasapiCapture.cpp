@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // Windows implementation of CaptureStream (see CaptureStream.h), on WASAPI:
 //  - the whole computer or one output: loopback capture of that output;

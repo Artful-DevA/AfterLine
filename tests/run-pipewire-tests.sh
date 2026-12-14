@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #
 # Runs a command inside a private PipeWire + WirePlumber session (no sound
 # hardware needed), so recording tests work in CI containers and never touch

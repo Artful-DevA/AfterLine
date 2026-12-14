@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Test helper: converts a 16-bit PCM WAV (any rate, mono/stereo) to an
 // AfterLine track (mono 48 kHz Ogg Opus), optionally placed after a delay.
 //   wav2opus in.wav out.opus [leading-silence-seconds] [gain]

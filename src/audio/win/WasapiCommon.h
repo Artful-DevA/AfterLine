@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // Small helpers shared by AfterLine's Windows audio code (WASAPI): COM
 // pointers and initialisation, text conversion, converting whatever format a

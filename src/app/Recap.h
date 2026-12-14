@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // "Your year, written down": a year of meetings in numbers, worked out on
 // this computer from the library (nothing is sent anywhere).

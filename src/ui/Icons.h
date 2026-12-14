@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // AfterLine's interface icons: simple 24×24 stroke drawings, drawn for this
 // project, tinted to the current theme.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Recording-format tests: round trips, exact lengths, seeking, and recovery
 // from files that were cut off mid-write (crash, power loss, kill -9).
 #include "core/OggOpus.h"

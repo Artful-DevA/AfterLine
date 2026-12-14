@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // Crash-tolerant Ogg Opus writer and reader (RFC 7845), built directly on
 // libopus and libogg.

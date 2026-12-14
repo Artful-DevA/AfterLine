@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // A preliminary transcript while recording: runs the transcriber in live
 // mode on the growing track files. The careful transcript is still made from

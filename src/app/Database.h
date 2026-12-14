@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // Thin RAII wrapper around SQLite. The library database is only an index:
 // meeting folders are the source of truth and the database can be rebuilt

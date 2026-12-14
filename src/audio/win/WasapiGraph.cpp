@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // Windows implementation of the audio graph view (see PipeWireGraph.h): the
 // active playback and recording devices, the defaults, and which

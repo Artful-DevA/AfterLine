@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // AfterLine's look: warm cream and terracotta in light mode, deep espresso in
 // dark mode. Both palettes are designed (not inverted) and checked for text

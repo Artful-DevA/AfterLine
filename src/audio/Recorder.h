@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // A recording session: up to two independent tracks (computer audio and
 // microphone), each captured by a CaptureStream and written by a TrackWriter.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // Everything about recording that the window needs: the list of things that
 // can be recorded, starting/pausing/stopping, live levels and states, and

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // AfterLine's own dialogs: a card that matches the rest of the app (instead
 // of the desktop's stock message boxes), shown over a dimmed window.

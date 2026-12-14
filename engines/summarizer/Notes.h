@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // The model-independent half of note generation: splitting a transcript into
 // sections that fit the model, the prompts and output grammars, and checking

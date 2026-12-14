@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Meeting library: create/save/list, search (including Romanian without
 // diacritics), deletion, rebuilding a lost index, and crash recovery.
 #include "app/MeetingStore.h"

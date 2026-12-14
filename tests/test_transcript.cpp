@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Transcript model, exports, notes rendering, and the checks that keep
 // invented content out of generated notes.
 #include "Notes.h"  // engines/summarizer

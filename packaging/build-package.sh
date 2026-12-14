@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #
 # Builds a .deb or .rpm for the distribution this runs on (normally a clean
 # container of that distribution, as root). Tests, including recording tests

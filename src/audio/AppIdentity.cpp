@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // How applications are identified and named, the same on every platform.
 #include "audio/PipeWireGraph.h"
