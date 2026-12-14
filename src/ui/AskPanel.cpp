@@ -104,7 +104,12 @@ AskPanel::AskPanel(AppContext ctx, QWidget *parent) : QWidget(parent), m_ctx(ctx
         if (m_thinkingLabel)
             m_thinkingLabel->setText(tr("Looking through your meetings") + QString(".").repeated(1 + m_dotCount++ % 3));
     });
-    connect(m_send, &QPushButton::clicked, this, [this] { ask(m_input->text()); });
+    connect(m_send, &QPushButton::clicked, this, [this] {
+        if (!m_pending.isEmpty())
+            m_ctx.processing->cancelAsk(m_pending);
+        else
+            ask(m_input->text());
+    });
     connect(m_input, &QLineEdit::returnPressed, this, [this] { ask(m_input->text()); });
     connect(ctx.processing, &Processing::answerReady, this, &AskPanel::onAnswer);
 }
@@ -228,7 +233,16 @@ void AskPanel::ask(const QString &rawQuestion)
     m_thinkingLabel = m_thinking->findChild<QLabel *>("AnswerBubbleText");
     m_dotCount = 0;
     m_dots.start();
-    m_send->setEnabled(false);
+    setStopMode(true);
+}
+
+void AskPanel::setStopMode(bool stop)
+{
+    // While a question is being answered, the send button stops it.
+    m_send->setIcon(stop ? icon("stop", Theme::color(Token::OnAccent)) : icon("chevron-right", Theme::color(Token::OnAccent)));
+    m_send->setToolTip(stop ? tr("Stop") : tr("Ask (Enter)"));
+    m_send->setAccessibleName(stop ? tr("Stop") : tr("Ask"));
+    m_send->setEnabled(true);
 }
 
 void AskPanel::answerTasks(const QString &, const QStringList &scope)
@@ -280,7 +294,7 @@ void AskPanel::onAnswer(const QString &requestId, const QJsonObject &answer, con
     delete m_thinking;
     m_thinking = nullptr;
     m_thinkingLabel = nullptr;
-    m_send->setEnabled(true);
+    setStopMode(false);
     if (!error.isEmpty()) {
         addBubble(false, error.toHtmlEscaped());
         return;

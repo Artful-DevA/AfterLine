@@ -13,6 +13,7 @@ All notable changes to AfterLine are documented here. The format follows
 - Recording stops by itself when the call ends: when the meeting app (Zoom, Teams, Meet in a browser, Discord, ...) stops using the microphone or is closed, a 30-second countdown appears with "Keep recording"; rejoining cancels it. On by default; Settings → General.
 
 ### Fixed
+- Asking a question while a meeting was being transcribed or its notes written made the question wait (seemingly frozen) until that work finished, with no way to stop it. Questions now have their own lane: background work pauses while one is answered and then continues where it was, and the send button becomes a Stop button while answering.
 - One stuck job could hold up every meeting behind it (notes stuck at "96%", the rest showing "Transcribing"). The organising step of the notes now has a time limit and falls back to the simpler summary; any transcription or notes job that shows no sign of life for 10 minutes is stopped and marked failed (with Try again), and the next meeting continues. Meetings waiting their turn now say "Waiting".
 - Filler words: a tag question someone ends sentence after sentence with ("..., right?", "you know?", "yeah?", "okay?") counts as a filler when it is a habit (at least 3 times and in a fifth of their sentences); asked once, it is still a real question.
 - Notes no longer show the model's internal references such as "(refs: K15, A5)", including notes already written. A presentation that gets feedback is recognised as a feedback session rather than a sales call.

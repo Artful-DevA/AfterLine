@@ -37,6 +37,7 @@ private:
     };
     void ask(const QString &question);
     void answerTasks(const QString &question, const QStringList &scope);
+    void setStopMode(bool stop);
     void onAnswer(const QString &requestId, const QJsonObject &answer, const QString &error);
     QWidget *addBubble(bool mine, const QString &html, const QVector<Source> &sources = {});
     void showSuggestions(bool show);

@@ -60,7 +60,14 @@ public:
     QString currentMeetingId() const { return m_current.meetingId; }
     Kind currentKind() const { return m_current.kind; }
     double currentProgress() const { return m_progress; }
-    QString currentStage() const { return m_stage; }
+    QString currentStage() const
+    {
+        if (m_pausedForAsk)
+            return tr("Paused while answering your question");
+        if (m_paused)
+            return tr("Paused while recording");
+        return m_stage;
+    }
     static bool engineAvailable(Kind kind);
 
 Q_SIGNALS:
@@ -82,6 +89,10 @@ private:
     };
     void enqueue(const Job &job);
     void startNext();
+    // Questions have their own lane: background work pauses while one is
+    // answered, so a question never waits behind an hour of transcription.
+    void startAsk();
+    void onAskExit(int code, QProcess::ExitStatus status);
     void onLine(const QByteArray &line);
     void onExit(int code, QProcess::ExitStatus status);
     void setState(const QString &meetingId, Kind kind, const QString &state, const QString &error = {});
@@ -93,6 +104,13 @@ private:
     QHash<QString, QJsonArray> m_lastPassages;
     Job m_current;
     QPointer<QProcess> m_proc;
+    QQueue<Job> m_askQueue;
+    Job m_askJob;
+    QPointer<QProcess> m_askProc;
+    QByteArray m_askBuffer;
+    QString m_askError;
+    bool m_askCancelled = false;
+    bool m_pausedForAsk = false;  // the background job is paused for a question
     // An engine that shows no sign of life for this long is stopped, so one
     // stuck job cannot hold up every meeting behind it.
     QTimer *m_watchdog = nullptr;

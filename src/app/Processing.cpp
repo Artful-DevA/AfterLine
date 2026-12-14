@@ -46,7 +46,7 @@ Processing::Processing(MeetingStore &store, Settings &settings, QObject *parent)
     m_watchdog = new QTimer(this);
     m_watchdog->setInterval(30 * 1000);
     connect(m_watchdog, &QTimer::timeout, this, [this] {
-        if (!m_proc || m_paused || m_current.kind == Kind::Ask || !m_lastActivity.isValid() ||
+        if (!m_proc || m_paused || m_pausedForAsk || m_current.kind == Kind::Ask || !m_lastActivity.isValid() ||
             m_lastActivity.elapsed() < kStallMs)
             return;
         m_error = tr("The %1 engine stopped responding (nothing for 10 minutes), so it was stopped and the next "
@@ -66,6 +66,14 @@ Processing::Processing(MeetingStore &store, Settings &settings, QObject *parent)
 
 Processing::~Processing()
 {
+    if (m_askProc) {
+        m_askProc->disconnect(this);
+        requestEngineStop(m_askProc);
+        if (!m_askProc->waitForFinished(2000))
+            m_askProc->kill();
+    }
+    if (m_proc && m_pausedForAsk)
+        resumeProcess(m_proc);
     if (m_proc) {
         // Leave the work resumable: the job state stays "running" and the
         // transcriber keeps its partial results. Disconnect first, so the
@@ -289,12 +297,10 @@ bool Processing::ask(const QString &requestId, const QString &question, const QS
              << job.output << "--ctx" << "6144";
     if (threads() > 0)
         job.args << "--threads" << QString::number(threads());
-    // Questions are interactive: ahead of background work.
-    m_queue.prepend(job);
-    Q_EMIT queueChanged();
     // Store the passages so the UI can resolve citations.
     m_lastPassages[requestId] = passages;
-    startNext();
+    m_askQueue.enqueue(job);
+    startAsk();
     return true;
 }
 
@@ -360,6 +366,8 @@ void Processing::startNext()
         return;
     if (m_recording && m_queue.head().kind != Kind::Ask)
         return;
+    if (m_askProc)
+        return;  // after the answer
     m_current = m_queue.dequeue();
     m_buffer.clear();
     m_error.clear();
@@ -517,7 +525,96 @@ void Processing::cancel(const QString &meetingId)
     Q_EMIT queueChanged();
 }
 
-void Processing::cancelAsk(const QString &requestId) { cancel(requestId); }
+void Processing::cancelAsk(const QString &requestId)
+{
+    for (int i = m_askQueue.size() - 1; i >= 0; --i)
+        if (m_askQueue[i].meetingId == requestId) {
+            QDir(m_askQueue[i].tempDir).removeRecursively();
+            m_askQueue.removeAt(i);
+            Q_EMIT answerReady(requestId, {}, tr("Stopped."));
+        }
+    if (m_askProc && m_askJob.meetingId == requestId) {
+        m_askCancelled = true;
+        requestEngineStop(m_askProc);
+        QPointer<QProcess> p = m_askProc;
+        QTimer::singleShot(3000, this, [p] {
+            if (p)
+                p->kill();
+        });
+    }
+}
+
+void Processing::startAsk()
+{
+    if (m_askProc || m_askQueue.isEmpty())
+        return;
+    m_askJob = m_askQueue.dequeue();
+    m_askBuffer.clear();
+    m_askError.clear();
+    m_askCancelled = false;
+    // Give the question the whole computer: pause the background job (it
+    // continues where it stopped once the answer is in).
+    if (m_proc && !m_paused && !m_pausedForAsk) {
+        suspendProcess(m_proc);
+        m_pausedForAsk = true;
+        Q_EMIT progress(m_current.meetingId, m_current.kind, m_progress, tr("Paused while answering your question"));
+    }
+    auto *proc = new QProcess(this);
+    m_askProc = proc;
+    proc->setStandardErrorFile(logsDir() + "/engines.log", QIODevice::Append);
+    connect(proc, &QProcess::readyReadStandardOutput, this, [this, proc] {
+        m_askBuffer += proc->readAllStandardOutput();
+        int nl;
+        while ((nl = m_askBuffer.indexOf('\n')) >= 0) {
+            const QJsonObject e = QJsonDocument::fromJson(m_askBuffer.left(nl)).object();
+            m_askBuffer.remove(0, nl + 1);
+            if (e["type"].toString() == "error")
+                m_askError = e["message"].toString();
+        }
+    });
+    connect(proc, &QProcess::finished, this, &Processing::onAskExit);
+    connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) {
+            m_askError = tr("The engine could not be started: %1").arg(proc->errorString());
+            onAskExit(-1, QProcess::CrashExit);
+        }
+    });
+    proc->start(enginePath("summarizer"), m_askJob.args + QStringList{"--stdin-control"});
+}
+
+void Processing::onAskExit(int code, QProcess::ExitStatus status)
+{
+    QProcess *proc = m_askProc;
+    if (!proc)
+        return;
+    m_askProc = nullptr;
+    proc->deleteLater();
+    const Job job = m_askJob;
+    const bool ok = !m_askCancelled && status == QProcess::NormalExit && code == 0 && QFileInfo::exists(job.output);
+    QString error = m_askError;
+    if (m_askCancelled)
+        error = tr("Stopped.");
+    else if (!ok && error.isEmpty())
+        error = status == QProcess::CrashExit ? tr("The notes engine stopped unexpectedly while answering.")
+                                              : tr("The question could not be answered (code %1).").arg(code);
+    const QJsonObject answer = ok ? readJsonFile(job.output) : QJsonObject();
+    QDir(job.tempDir).removeRecursively();
+    Q_EMIT answerReady(job.meetingId, answer, ok ? QString() : error);
+    if (!m_askQueue.isEmpty()) {
+        startAsk();
+        return;
+    }
+    // Background work continues where it was (unless a recording holds it).
+    if (m_pausedForAsk) {
+        m_pausedForAsk = false;
+        if (m_proc && !m_recording) {
+            resumeProcess(m_proc);
+            m_lastActivity.start();
+            Q_EMIT progress(m_current.meetingId, m_current.kind, m_progress, m_stage);
+        }
+    }
+    startNext();
+}
 
 void Processing::setRecordingActive(bool active)
 {
@@ -526,9 +623,11 @@ void Processing::setRecordingActive(bool active)
         // Freeze background work for the duration of the call.
         if (active) {
             suspendProcess(m_proc);
-        } else {
+        } else if (!m_askProc) {
             resumeProcess(m_proc);
             m_lastActivity.start();  // paused time does not count as stuck
+        } else {
+            m_pausedForAsk = true;  // resumes when the answer is in
         }
         m_paused = active;
         Q_EMIT progress(m_current.meetingId, m_current.kind, m_progress,
