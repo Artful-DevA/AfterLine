@@ -361,9 +361,8 @@ private Q_SLOTS:
             QVERIFY(std::abs(double(ra.length()) / 48000 - 420) < 0.1);
             QVERIFY(std::abs(double(rb.length()) / 48000 - 300) < 0.1);
         }
-        QFile pa(a.path(audio::Recorder::kComputerPeaks));
-        QVERIFY(pa.open(QIODevice::ReadOnly));
-        QCOMPARE(pa.size(), qint64(420 * 20));
+        // Sizes only: no file is left open (Windows cannot delete open files).
+        QCOMPARE(QFileInfo(a.path(audio::Recorder::kComputerPeaks)).size(), qint64(420 * 20));
         // Transcript: one line each, part two's times from zero.
         Transcript ta, tb;
         QVERIFY(ta.load(a.path("transcript.json")));
@@ -491,12 +490,13 @@ private Q_SLOTS:
         MeetingInfo t = store.get(m.id);
         QCOMPARE(t.duration, 180.0);
         QCOMPARE(t.created, m.created.addSecs(60));
-        OggOpusReader r;
-        QVERIFY(r.open(t.path(audio::Recorder::kComputerFile).toStdString(), 48000, nullptr));
-        QVERIFY(std::abs(double(r.length()) / 48000 - 180) < 0.1);
-        QFile pk(t.path(audio::Recorder::kComputerPeaks));
-        QVERIFY(pk.open(QIODevice::ReadOnly));
-        QCOMPARE(pk.size(), qint64(180 * 20));
+        {
+            // Closed before trimming again (Windows cannot replace open files).
+            OggOpusReader r;
+            QVERIFY(r.open(t.path(audio::Recorder::kComputerFile).toStdString(), 48000, nullptr));
+            QVERIFY(std::abs(double(r.length()) / 48000 - 180) < 0.1);
+        }
+        QCOMPARE(QFileInfo(t.path(audio::Recorder::kComputerPeaks)).size(), qint64(180 * 20));
         Transcript tr;
         QVERIFY(tr.load(t.path("transcript.json")));
         QCOMPARE(tr.segments.size(), 2);
@@ -504,9 +504,11 @@ private Q_SLOTS:
         const QJsonObject n = readJsonFile(t.path("notes.json"));
         QCOMPARE(n["key_points"].toArray()[0].toObject()["start"].toDouble(), 10.0);
         QCOMPARE(n["essentials"].toArray()[0].toObject()["times"].toArray(), (QJsonArray{10.0, 140.0}));
-        QFile md2(t.path("notes.md"));
-        QVERIFY(md2.open(QIODevice::ReadOnly));
-        QCOMPARE(QString::fromUtf8(md2.readAll()), QString("- Hello [0:10](afterline:t=10.00)\n"));
+        {
+            QFile md2(t.path("notes.md"));
+            QVERIFY(md2.open(QIODevice::ReadOnly));
+            QCOMPARE(QString::fromUtf8(md2.readAll()), QString("- Hello [0:10](afterline:t=10.00)\n"));
+        }
 
         // Cutting where someone spoke: the notes are written again.
         QVERIFY(trimAudio(t.dir, 0, 100, {}, &err));
