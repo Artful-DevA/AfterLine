@@ -121,6 +121,7 @@ bool splitAudio(const QString &fromDir, const QString &toDir, double at, const s
             QFile::remove(firstTmp);
             return false;
         }
+        in.close();  // Windows cannot replace a file that is still open
         QFile::remove(src);
         if (!QFile::rename(firstTmp, src)) {
             if (error)
@@ -262,6 +263,7 @@ bool trimAudio(const QString &dir, double start, double end, const std::function
                 *error = QStringLiteral("Writing the trimmed audio failed");
             return false;
         }
+        in.close();  // Windows cannot replace a file that is still open
         QFile::remove(src);
         if (!QFile::rename(tmp, src)) {
             if (error)

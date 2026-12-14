@@ -15,7 +15,16 @@ cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFI
   ${AFTERLINE_EXTRA_CMAKE:-}
 cmake --build "$build"
 if [ "${SKIP_TESTS:-0}" != 1 ]; then
-  (cd "$build" && ctest --output-on-failure)
+  # Qt Test output does not reach ctest on Windows, so on failure run each
+  # failing test again writing its log to a file, and print that.
+  (cd "$build" && ctest --output-on-failure) || {
+    for t in "$build"/test_*.exe; do
+      "$t" -o "$t.log,txt" >/dev/null 2>&1 && continue
+      echo "== $(basename "$t")"
+      grep -E "FAIL|Loc:|QWARN|QFATAL|Totals" "$t.log" || cat "$t.log"
+    done
+    exit 1
+  }
 fi
 rm -rf "$dist"
 cmake --install "$build"

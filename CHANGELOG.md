@@ -20,6 +20,7 @@ All notable changes to AfterLine are documented here. The format follows
 - Recording stops by itself when the call ends: when the meeting app (Zoom, Teams, Meet in a browser, Discord, ...) stops using the microphone or is closed, a 30-second countdown appears with "Keep recording"; rejoining cancels it. On by default; Settings → General.
 
 ### Fixed
+- Windows: splitting or trimming a meeting failed with "Could not replace" because the original audio was still open while being replaced.
 - Meetings could all wait behind a hidden "file into a folder" job and never start. Transcripts and notes now always go first, filing never counts as waiting, and a waiting meeting says what it is waiting for (with **Stop that and continue**).
 - Asking a question while a meeting was being transcribed or its notes written made the question wait (seemingly frozen) until that work finished, with no way to stop it. Questions now have their own lane: background work pauses while one is answered and then continues where it was, and the send button becomes a Stop button while answering.
 - One stuck job could hold up every meeting behind it (notes stuck at "96%", the rest showing "Transcribing"). The organising step of the notes now has a time limit and falls back to the simpler summary; any transcription or notes job that shows no sign of life for 10 minutes is stopped and marked failed (with Try again), and the next meeting continues. Meetings waiting their turn now say "Waiting".
