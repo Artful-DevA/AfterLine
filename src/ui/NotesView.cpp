@@ -129,7 +129,7 @@ void NotesView::load(const MeetingInfo &meeting, const QString &emptyMessage, co
         if (layered) {
             const int count = detailedPointCount(n);
             m_markdown += m_showDetails ? "\n[" + tr("Hide detailed notes") + "](afterline:details)\n"
-                                        : "\n[" + tr("Show detailed notes: %1 timestamped points, in order").arg(count) +
+                                        : "\n[" + (count == 1 ? tr("Show detailed notes: 1 timestamped point") : tr("Show detailed notes: %1 timestamped points, in order").arg(count)) +
                                               " →](afterline:details)\n";
         }
         const QJsonObject checks = n.data["checks"].toObject();

@@ -198,6 +198,7 @@ MeetingView::MeetingView(AppContext ctx, QWidget *parent) : QWidget(parent), m_c
         fh->addWidget(fi);
         m_fillerSummary = label({}, "Muted");
         m_fillerSummary->setTextFormat(Qt::RichText);
+        m_fillerSummary->setWordWrap(false);
         fh->addWidget(m_fillerSummary);
         m_fillerToggle = new QPushButton(tr("Details"));
         m_fillerToggle->setObjectName("LinkButton");
@@ -578,7 +579,7 @@ void MeetingView::updateFillers()
     const QLocale loc;
     const bool hasMic = you.minutes >= 0.2;
     const bool hasOthers = others.minutes >= 0.2;
-    if (!hasMic && !hasOthers) {
+    if ((!hasMic && !hasOthers) || (hasMic ? you.total : 0) + (hasOthers ? others.total : 0) == 0) {
         m_fillers->hide();
         return;
     }
