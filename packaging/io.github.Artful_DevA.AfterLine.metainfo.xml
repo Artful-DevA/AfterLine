@@ -66,6 +66,19 @@
     <id>io.github.AfterLine</id>
   </replaces>
   <releases>
+    <release version="0.2.6" date="2026-12-14">
+      <description>
+        <p>Import recordings from your phone or anywhere else (MP3, M4A, MP4 and
+        more). Trim the start or end of a meeting, or split two meetings
+        recorded in a row. Recording stops by itself when the call ends (you
+        can turn this off). Filler words for you and the others on every
+        meeting, and a Copy button on the transcript. Questions are answered
+        right away, even while notes are being written, and can be stopped.
+        Meetings no longer get stuck waiting: a Process all button catches up
+        on anything left behind. AfterLine is now source-available under the
+        PolyForm Noncommercial licence, free during the beta.</p>
+      </description>
+    </release>
     <release version="0.2.5" date="2026-12-05">
       <description>
         <p>Meeting notes you want to reread: the kind of meeting is recognised,

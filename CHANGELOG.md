@@ -6,6 +6,8 @@ All notable changes to AfterLine are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-14
+
 ### Changed
 - Licence: AfterLine is now source-available under the PolyForm Noncommercial License 1.0.0 instead of MIT. The code stays public and can be read, built and changed; during the beta the official builds may be used by anyone, including at work, but AfterLine may not be sold or repackaged. Versions up to 0.2.5 remain under MIT.
 
