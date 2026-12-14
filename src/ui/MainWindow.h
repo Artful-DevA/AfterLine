@@ -35,6 +35,9 @@ public:
     // True: really quit (the user confirmed or nothing is recording).
     bool confirmQuit();
     QString currentMeetingId() const;
+    // Imports recordings made elsewhere (phone, exported calls) as meetings.
+    void chooseImport();
+    void importFiles(const QStringList &files);
 
 Q_SIGNALS:
     void themeChanged();
@@ -42,6 +45,8 @@ Q_SIGNALS:
 
 protected:
     void closeEvent(QCloseEvent *e) override;
+    void dragEnterEvent(QDragEnterEvent *e) override;
+    void dropEvent(QDropEvent *e) override;
 
 private:
     void setupShortcuts();

@@ -64,6 +64,7 @@ add_library(afterline_core STATIC
   src/app/Tasks.cpp
   src/app/Recap.cpp
   src/app/MeetingSplit.cpp
+  src/app/AudioImport.cpp
 )
 # Audio: PipeWire on Linux, WASAPI on Windows, behind the same classes.
 if(WIN32)
@@ -80,6 +81,11 @@ else()
     src/audio/CaptureStream.cpp
     src/audio/Player.cpp)
   set(AFTERLINE_AUDIO_LIBS PkgConfig::PIPEWIRE)
+endif()
+# Importing recordings (MP3, M4A, MP4, ...): Media Foundation on Windows; on
+# Linux the ffmpeg program, run as a separate process (never linked).
+if(WIN32)
+  list(APPEND AFTERLINE_AUDIO_LIBS mfplat mfreadwrite mfuuid)
 endif()
 target_include_directories(afterline_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(afterline_core PUBLIC afterline_codec Qt6::Core Threads::Threads
@@ -226,12 +232,13 @@ set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS_PRIVATE_DIRS
   "${CMAKE_INSTALL_PREFIX}/${AFTERLINE_ENGINE_RELDIR}/transcriber"
   "${CMAKE_INSTALL_PREFIX}/${AFTERLINE_ENGINE_RELDIR}/summarizer")
 set(CPACK_DEBIAN_PACKAGE_DEPENDS "pipewire, libqt6svg6, qt6-qpa-plugins")
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "wireplumber | pipewire-media-session, qt6-wayland")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "wireplumber | pipewire-media-session, qt6-wayland, ffmpeg")
 string(REPLACE "\n" "\n " _afterline_deb_desc "${CPACK_PACKAGE_DESCRIPTION}")
 set(CPACK_DEBIAN_PACKAGE_DESCRIPTION "${CPACK_PACKAGE_DESCRIPTION_SUMMARY}\n ${_afterline_deb_desc}")
 
 set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
 set(CPACK_RPM_PACKAGE_LICENSE "PolyForm-Noncommercial-1.0.0")
+set(CPACK_RPM_PACKAGE_SUGGESTS "/usr/bin/ffmpeg")
 set(CPACK_RPM_PACKAGE_GROUP "Applications/Multimedia")
 set(CPACK_RPM_PACKAGE_AUTOREQ ON)
 set(CPACK_RPM_PACKAGE_REQUIRES "pipewire, wireplumber, qt6-qtsvg")

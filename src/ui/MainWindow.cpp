@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "ui/MainWindow.h"
 
+#include "app/AudioImport.h"
 #include "app/MeetingStore.h"
 #include "app/ModelCatalog.h"
 #include "app/ModelManager.h"
@@ -25,6 +26,13 @@
 #include <QDesktopServices>
 #include <QUrl>
 #include <QCloseEvent>
+#include <QDragEnterEvent>
+#include <QFileDialog>
+#include <QMimeData>
+#include <QPointer>
+#include <QProgressDialog>
+#include <QStandardPaths>
+#include <thread>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -236,6 +244,8 @@ MainWindow::MainWindow(AppContext ctx, QWidget *parent) : QMainWindow(parent), m
     connect(m_library, &LibraryView::openMeeting, this, &MainWindow::showMeeting);
     connect(m_library, &LibraryView::tasksClicked, this, &MainWindow::showTasks);
     connect(m_settings, &SettingsView::recapRequested, this, &MainWindow::showRecap);
+    connect(m_settings, &SettingsView::importRequested, this, &MainWindow::chooseImport);
+    setAcceptDrops(canImportAudio());
     connect(m_library, &LibraryView::meetingRenamed, this, [this](const QString &id) {
         if (m_pages->currentWidget() == m_meeting && m_meeting->meetingId() == id)
             m_meeting->reload();
@@ -537,6 +547,112 @@ void MainWindow::closeEvent(QCloseEvent *e)
     m_quitting = true;
     e->accept();
     qApp->quit();
+}
+
+namespace {
+QStringList importableFiles(const QMimeData *mime)
+{
+    QStringList files;
+    if (!mime || !mime->hasUrls())
+        return files;
+    const QStringList ext = importExtensions();
+    for (const QUrl &u : mime->urls())
+        if (u.isLocalFile() && ext.contains(QFileInfo(u.toLocalFile()).suffix().toLower()))
+            files << u.toLocalFile();
+    return files;
+}
+}  // namespace
+
+void MainWindow::dragEnterEvent(QDragEnterEvent *e)
+{
+    if (!importableFiles(e->mimeData()).isEmpty())
+        e->acceptProposedAction();
+}
+
+void MainWindow::dropEvent(QDropEvent *e)
+{
+    const QStringList files = importableFiles(e->mimeData());
+    if (files.isEmpty())
+        return;
+    e->acceptProposedAction();
+    importFiles(files);
+}
+
+void MainWindow::chooseImport()
+{
+    if (!canImportAudio()) {
+        inform(this, tr("Import is not available"),
+               tr("This build of AfterLine was made without FFmpeg, so it cannot read audio or video files."),
+               Tone::Warning, "upload");
+        return;
+    }
+    QString dir = m_ctx.settings->lastImportDir();
+    if (dir.isEmpty() || !QFileInfo::exists(dir))
+        dir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    const QStringList files =
+        QFileDialog::getOpenFileNames(this, tr("Import recordings"), dir, importFileFilter());
+    if (files.isEmpty())
+        return;
+    m_ctx.settings->setLastImportDir(QFileInfo(files.first()).absolutePath());
+    importFiles(files);
+}
+
+void MainWindow::importFiles(const QStringList &files)
+{
+    if (files.isEmpty())
+        return;
+    // Create the meetings first (on this thread), then decode them one by one.
+    QVector<QPair<QString, QString>> jobs;  // meeting id, file
+    for (const QString &f : files)
+        jobs.append({prepareImport(*m_ctx.store, f), f});
+    QVector<QPair<QString, QString>> dirs;  // file, meeting dir
+    for (const auto &j : jobs)
+        dirs.append({j.second, m_ctx.store->get(j.first).dir});
+    m_library->refresh();
+
+    auto *wait = new QProgressDialog(tr("Importing…"), QString(), 0, 1000, this);
+    wait->setWindowTitle(tr("Importing recordings"));
+    wait->setWindowModality(Qt::WindowModal);
+    wait->setMinimumDuration(0);
+    wait->setValue(0);
+    QPointer<MainWindow> self(this);
+    QPointer<QProgressDialog> dlg(wait);
+    std::thread([self, dlg, jobs, dirs] {
+        const int n = jobs.size();
+        for (int i = 0; i < n; ++i) {
+            const QString name = QFileInfo(dirs[i].first).fileName();
+            QMetaObject::invokeMethod(qApp, [dlg, i, n, name] {
+                if (dlg)
+                    dlg->setLabelText(n > 1 ? tr("Importing %1 (%2 of %3)…").arg(name).arg(i + 1).arg(n)
+                                            : tr("Importing %1…").arg(name));
+            });
+            QString error;
+            const double duration = importAudio(dirs[i].first, dirs[i].second, [dlg, i, n](double f) {
+                QMetaObject::invokeMethod(qApp, [dlg, i, n, f] {
+                    if (dlg)
+                        dlg->setValue(int((i + f) / n * 1000));
+                });
+            }, &error);
+            const QString id = jobs[i].first;
+            QMetaObject::invokeMethod(qApp, [self, id, duration, error, name, last = i == n - 1, dlg] {
+                if (!self)
+                    return;
+                if (!finishImport(*self->m_ctx.store, id, duration)) {
+                    self->m_library->refresh();
+                    inform(self, tr("Could not import %1").arg(name),
+                           error.isEmpty() ? tr("The file could not be read.") : error, Tone::Warning, "upload");
+                } else {
+                    QString err;
+                    if (!self->m_ctx.processing->transcribeAndWriteNotes(id, &err) && last)
+                        inform(self, tr("Imported, not transcribed yet"), err, Tone::Info, "transcript");
+                    self->m_library->refresh();
+                    self->showMeeting(id);
+                }
+                if (last && dlg)
+                    dlg->deleteLater();
+            });
+        }
+    }).detach();
 }
 
 }  // namespace afterline::ui

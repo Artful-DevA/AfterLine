@@ -42,6 +42,8 @@ QString Settings::skippedVersion() const { return m_s.value("updates/skipped").t
 void Settings::setSkippedVersion(const QString &v) { m_s.setValue("updates/skipped", v); }
 QStringList Settings::ownFillerWords() const { return m_s.value("recap/ownFillers").toStringList(); }
 void Settings::setOwnFillerWords(const QStringList &words) { m_s.setValue("recap/ownFillers", words); }
+QString Settings::lastImportDir() const { return m_s.value("import/lastDir").toString(); }
+void Settings::setLastImportDir(const QString &dir) { m_s.setValue("import/lastDir", dir); }
 bool Settings::autoStopWhenCallEnds() const { return m_s.value("recording/autoStop", true).toBool(); }
 void Settings::setAutoStopWhenCallEnds(bool on) { m_s.setValue("recording/autoStop", on); }
 bool Settings::suggestRecording() const { return m_s.value("recording/suggest", false).toBool(); }

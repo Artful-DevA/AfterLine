@@ -4,6 +4,7 @@
 #include "app/MeetingStore.h"
 #include "app/Recap.h"
 #include "app/MeetingSplit.h"
+#include "app/AudioImport.h"
 #include "app/Tasks.h"
 #include "core/Notes.h"
 #include "audio/Recorder.h"
@@ -381,6 +382,66 @@ private Q_SLOTS:
         QVERIFY(prepareSplit(store, m.id, 0.5).isEmpty());
         QVERIFY(store.remove(m.id, nullptr));
         QVERIFY(store.remove(second, nullptr));
+    }
+
+    void importsARecording()
+    {
+        if (!canImportAudio())
+            QSKIP("built without FFmpeg");
+        MeetingStore store;
+        QVERIFY(store.open(root(), db(), nullptr));
+        // A phone-style file: stereo, 44.1 kHz, the date in its name.
+        const QString wav = tmp.filePath("20261210_140302.wav");
+        {
+            const int rate = 44100, n = rate * 3;
+            QByteArray pcm;
+            for (int i = 0; i < n; ++i) {
+                const qint16 v = qint16(std::sin(i * 2 * M_PI * 440 / rate) * 12000);
+                for (int ch = 0; ch < 2; ++ch)
+                    pcm.append(reinterpret_cast<const char *>(&v), 2);
+            }
+            auto le32 = [](quint32 x) { return QByteArray(reinterpret_cast<const char *>(&x), 4); };
+            auto le16 = [](quint16 x) { return QByteArray(reinterpret_cast<const char *>(&x), 2); };
+            QFile f(wav);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("RIFF" + le32(36 + pcm.size()) + "WAVEfmt " + le32(16) + le16(1) + le16(2) + le32(rate) +
+                    le32(rate * 4) + le16(4) + le16(16) + "data" + le32(pcm.size()) + pcm);
+        }
+        const QString id = prepareImport(store, wav);
+        QVERIFY(!id.isEmpty());
+        QCOMPARE(store.get(id).state, QString("importing"));
+        QString err;
+        double last = 0;
+        const double duration = importAudio(wav, store.get(id).dir, [&](double f) { last = f; }, &err);
+        QVERIFY2(duration > 0, qPrintable(err));
+        QVERIFY(std::abs(duration - 3.0) < 0.05);
+        QCOMPARE(last, 1.0);
+        QVERIFY(finishImport(store, id, duration));
+        const MeetingInfo m = store.get(id);
+        QCOMPARE(m.state, QString("saved"));
+        QCOMPARE(m.importedFrom, QString("20261210_140302.wav"));
+        QCOMPARE(m.created, QDateTime(QDate(2026, 12, 10), QTime(14, 3, 2)));
+        QVERIFY(m.hasComputerAudio());
+        QVERIFY(!m.hasMicrophoneAudio());
+        OggOpusReader r;
+        QVERIFY(r.open(m.path(audio::Recorder::kComputerFile).toStdString(), 48000, nullptr));
+        QVERIFY(std::llabs(qint64(r.length()) - 3 * 48000) < 2000);
+        const qint64 peaks = QFileInfo(m.path(audio::Recorder::kComputerPeaks)).size();
+        QVERIFY(peaks >= 59 && peaks <= 61);
+
+        // Not audio: nothing is left behind.
+        const QString junk = tmp.filePath("junk.mp3");
+        {
+            QFile f(junk);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("this is not audio");
+        }
+        const QString bad = prepareImport(store, junk);
+        QVERIFY(importAudio(junk, store.get(bad).dir, {}, &err) < 0);
+        QVERIFY(!err.isEmpty());
+        QVERIFY(!finishImport(store, bad, -1));
+        QVERIFY(!store.get(bad).isValid());
+        store.remove(id, nullptr);
     }
 
     void trimsAMeeting()

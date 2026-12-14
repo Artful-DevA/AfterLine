@@ -11,6 +11,7 @@ makedepends=('cmake' 'git')
 options=('!debug')
 checkdepends=('wireplumber')
 optdepends=('wireplumber: PipeWire session manager (needed for audio devices)'
+            'ffmpeg: importing MP3, M4A, MP4 and other recordings'
             'qt6-wayland: native Wayland window')
 source=("$pkgname::git+$url.git#tag=v$pkgver")
 sha256sums=('SKIP')

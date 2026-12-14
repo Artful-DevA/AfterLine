@@ -38,6 +38,9 @@ public:
     // Returns false with a reason (e.g. no model installed).
     bool transcribe(const QString &meetingId, QString *error = nullptr);
     bool writeNotes(const QString &meetingId, QString *error = nullptr);
+    // Transcribes, then writes notes when the notes model is installed (even
+    // with automatic notes turned off).
+    bool transcribeAndWriteNotes(const QString &meetingId, QString *error = nullptr);
     // Answers a question from transcript passages; the answer arrives via
     // answerReady(requestId, ...).
     bool ask(const QString &requestId, const QString &question, const QStringList &meetingIds,

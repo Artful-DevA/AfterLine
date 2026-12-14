@@ -36,6 +36,7 @@ struct MeetingInfo {
     QString state;  // "recording", "interrupted" (recovered after a crash), "saved"
     QString sourceLabel;
     QString microphoneLabel;  // empty: microphone not recorded
+    QString importedFrom;     // file name of an imported recording (one track, everyone on it)
     QString language;
     QStringList tags;
     QString folder;

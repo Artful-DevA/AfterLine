@@ -38,6 +38,7 @@ trees fetched during the build and reproduced here:
 | libopus | BSD-3-Clause | Recording format (Opus) |
 | libogg | BSD-3-Clause | Recording container (Ogg) |
 | SQLite | Public domain | Library index and search |
+| FFmpeg (the `ffmpeg` program, optional) | LGPL-2.1+ or GPL, depending on the build | Linux only: importing recordings. Run as a separate program if installed; never linked or bundled. Windows uses its built-in Media Foundation decoders. |
 | C/C++ runtime (glibc, libstdc++, libgcc) | LGPL-2.1+ / GPL-3.0 with GCC Runtime Library Exception | System libraries |
 
 The **AppImage** additionally bundles shared libraries from Ubuntu 22.04

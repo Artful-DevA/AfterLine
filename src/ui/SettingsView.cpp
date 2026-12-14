@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "ui/SettingsView.h"
 
+#include "app/AudioImport.h"
 #include "app/MeetingStore.h"
 #include "app/ModelManager.h"
 #include "app/Processing.h"
@@ -240,6 +241,19 @@ SettingsView::SettingsView(AppContext ctx, QWidget *parent) : QWidget(parent), m
     v->addWidget(label(tr("When Zoom, Teams, Slack, Discord or a browser starts using your microphone, AfterLine "
                           "asks whether to record. It never records on its own."),
                        "Muted"));
+
+    // Import
+    section(tr("Import recordings"),
+            tr("Recorded on your phone, or exported from a call? Import MP3, M4A, MP4, WAV and other audio or video "
+               "files, and AfterLine transcribes them and writes notes like any meeting. The original files are not "
+               "changed. You can also drag files onto the AfterLine window."));
+    auto *importButton = new QPushButton(icon("upload", Theme::color(Token::Text)), tr("Import recordings…"));
+    importButton->setCursor(Qt::PointingHandCursor);
+    importButton->setEnabled(canImportAudio());
+    if (!canImportAudio())
+        importButton->setToolTip(tr("This build of AfterLine was made without FFmpeg, so it cannot import files."));
+    connect(importButton, &QPushButton::clicked, this, &SettingsView::importRequested);
+    v->addWidget(importButton, 0, Qt::AlignLeft);
 
     // Transcription
     section(tr("Transcription"),

@@ -39,6 +39,7 @@ const QHash<QString, QString> &shapes()
         {"tag", "<path d='M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9z'/><circle cx='8' cy='8' r='1.5'/>"},
         {"trash", "<path d='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'/>"},
         {"download", "<path d='M12 4v11M7 10l5 5 5-5M5 20h14'/>"},
+        {"upload", "<path d='M12 20V9M7 14l5-5 5 5M5 4h14'/>"},
         {"export", "<path d='M12 15V4M7 8l5-4 5 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5'/>"},
         {"more", "F:<circle cx='5' cy='12' r='1.8'/><circle cx='12' cy='12' r='1.8'/><circle cx='19' cy='12' r='1.8'/>"},
         {"ask", "<path d='M4 5h16v11H9l-5 4V5z'/><path d='M9 9.5h6M9 12.5h4'/>"},

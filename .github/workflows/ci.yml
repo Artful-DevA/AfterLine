@@ -25,6 +25,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential cmake ninja-build pkg-config qt6-base-dev qt6-base-dev-tools \
             libqt6svg6-dev libgl-dev libpipewire-0.3-dev libopus-dev libogg-dev libsqlite3-dev \
+            ffmpeg \
             pipewire pipewire-bin wireplumber dbus
       - name: Configure
         run: >
@@ -91,6 +92,7 @@ jobs:
       - name: Install dependencies
         run: dnf install -y gcc-c++ cmake ninja-build pkgconf git qt6-qtbase-devel qt6-qtsvg-devel pipewire-devel
           opus-devel libogg-devel sqlite-devel pipewire pipewire-utils wireplumber dbus-daemon
+          ffmpeg-free
       - name: Build
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DAFTERLINE_BUILD_ENGINES=OFF

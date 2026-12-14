@@ -45,6 +45,7 @@ Q_SIGNALS:
     void themeChanged();
     void closeRequested();
     void recapRequested();
+    void importRequested();
 
 private:
     void changeStorage();

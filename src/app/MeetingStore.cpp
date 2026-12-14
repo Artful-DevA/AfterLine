@@ -91,6 +91,7 @@ QJsonObject MeetingInfo::toJson() const
             {"state", state},
             {"source", sourceLabel},
             {"microphone", microphoneLabel},
+            {"importedFrom", importedFrom},
             {"language", language},
             {"tags", QJsonArray::fromStringList(tags)},
             {"folder", folder},
@@ -116,6 +117,7 @@ MeetingInfo MeetingInfo::fromJson(const QJsonObject &o, const QString &dir)
     m.state = o["state"].toString("saved");
     m.sourceLabel = o["source"].toString();
     m.microphoneLabel = o["microphone"].toString();
+    m.importedFrom = o["importedFrom"].toString();
     m.language = o["language"].toString();
     for (const auto v : o["tags"].toArray())
         m.tags << v.toString();

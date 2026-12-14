@@ -159,7 +159,8 @@ bool Processing::transcribe(const QString &meetingId, QString *error)
     if (threads() > 0)
         job.args << "--threads" << QString::number(threads());
     if (m.hasComputerAudio())
-        job.args << "--track" << "computer=" + m.path(audio::Recorder::kComputerFile);
+        job.args << "--track"
+                 << (m.importedFrom.isEmpty() ? "computer=" : "room=") + m.path(audio::Recorder::kComputerFile);
     if (m.hasMicrophoneAudio())
         job.args << "--track" << "microphone=" + m.path(audio::Recorder::kMicrophoneFile);
     if (QFileInfo::exists(job.output + ".partial"))
@@ -371,6 +372,16 @@ void Processing::countPending(int *transcripts, int *notes) const
         *notes = n;
 }
 
+bool Processing::transcribeAndWriteNotes(const QString &meetingId, QString *error)
+{
+    if (!transcribe(meetingId, error))
+        return false;
+    const ModelSpec *notesModel = findModel(m_settings.notesModel());
+    if (notesModel && notesModel->installed() && engineAvailable(Kind::Notes))
+        m_notesAfter.insert(meetingId);
+    return true;
+}
+
 int Processing::processAll()
 {
     const ModelSpec *notesModel = findModel(m_settings.notesModel());
@@ -384,11 +395,8 @@ int Processing::processAll()
         if (m.state == "recording" || isQueuedOrRunning(m.id))
             continue;
         if (!m.hasTranscript()) {
-            if (m.hasAudio() && transcribe(m.id)) {
-                if (canNotes)
-                    m_notesAfter.insert(m.id);
+            if (m.hasAudio() && transcribeAndWriteNotes(m.id))
                 ++queued;
-            }
         } else if (canNotes && !m.hasNotes() && !m.transcriptIsEmpty() && writeNotes(m.id)) {
             ++queued;
         }

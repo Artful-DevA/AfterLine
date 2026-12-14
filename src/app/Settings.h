@@ -41,6 +41,8 @@ public:
     // Words the person counts as their own filler words (year recap).
     QStringList ownFillerWords() const;
     void setOwnFillerWords(const QStringList &words);
+    QString lastImportDir() const;
+    void setLastImportDir(const QString &dir);
     bool autoStopWhenCallEnds() const;  // stop recording when the call ends
     void setAutoStopWhenCallEnds(bool on);
     bool closeToTray() const;
