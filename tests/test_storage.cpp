@@ -383,6 +383,75 @@ private Q_SLOTS:
         QVERIFY(store.remove(second, nullptr));
     }
 
+    void trimsAMeeting()
+    {
+        MeetingStore store;
+        QVERIFY(store.open(root(), db(), nullptr));
+        MeetingInfo m = store.create("Zoom", "Mic");
+        m.created = QDateTime(QDate(2026, 12, 8), QTime(10, 0));
+        m.duration = 300;
+        m.state = "saved";
+        store.save(m);
+        OggOpusWriter w;
+        QVERIFY(w.open(m.path(audio::Recorder::kComputerFile).toStdString(), nullptr));
+        std::vector<float> sec(48000, 0.1f);
+        for (int s = 0; s < 300; ++s)
+            w.write(sec.data(), sec.size());
+        QVERIFY(w.close());
+        {
+            QFile pf(m.path(audio::Recorder::kComputerPeaks));
+            QVERIFY(pf.open(QIODevice::WriteOnly));
+            pf.write(QByteArray(300 * 20, char(100)));
+        }
+        QJsonArray segs{QJsonObject{{"id", 0}, {"start", 70.0}, {"end", 80.0}, {"source", "computer"}, {"text", "Hello."}},
+                        QJsonObject{{"id", 1}, {"start", 200.0}, {"end", 210.0}, {"source", "computer"}, {"text", "Bye."}}};
+        QVERIFY(writeJsonFile(m.path("transcript.json"), QJsonObject{{"version", 1}, {"segments", segs}}));
+        QVERIFY(writeJsonFile(m.path("notes.json"),
+                              QJsonObject{{"key_points", QJsonArray{QJsonObject{{"text", "Hi"}, {"start", 70.0}}}},
+                                          {"essentials", QJsonArray{QJsonObject{{"text", "x"}, {"times", QJsonArray{70.0, 200.0}}}}}}));
+        QFile md(m.path("notes.md"));
+        QVERIFY(md.open(QIODevice::WriteOnly));
+        md.write("- Hello [1:10](afterline:t=70.00)\n");
+        md.close();
+        m.transcriptState = "done";
+        m.notesState = "done";
+        store.save(m);
+
+        // Cut one minute of silence at each end: nothing said is lost.
+        QString err;
+        QVERIFY2(trimAudio(m.dir, 60, 240, {}, &err), qPrintable(err));
+        bool rewrite = true;
+        QVERIFY2(finishTrim(store, m.id, 60, 240, &rewrite, &err), qPrintable(err));
+        QVERIFY(!rewrite);
+        MeetingInfo t = store.get(m.id);
+        QCOMPARE(t.duration, 180.0);
+        QCOMPARE(t.created, m.created.addSecs(60));
+        OggOpusReader r;
+        QVERIFY(r.open(t.path(audio::Recorder::kComputerFile).toStdString(), 48000, nullptr));
+        QVERIFY(std::abs(double(r.length()) / 48000 - 180) < 0.1);
+        QFile pk(t.path(audio::Recorder::kComputerPeaks));
+        QVERIFY(pk.open(QIODevice::ReadOnly));
+        QCOMPARE(pk.size(), qint64(180 * 20));
+        Transcript tr;
+        QVERIFY(tr.load(t.path("transcript.json")));
+        QCOMPARE(tr.segments.size(), 2);
+        QCOMPARE(tr.segments[0].start, 10.0);
+        const QJsonObject n = readJsonFile(t.path("notes.json"));
+        QCOMPARE(n["key_points"].toArray()[0].toObject()["start"].toDouble(), 10.0);
+        QCOMPARE(n["essentials"].toArray()[0].toObject()["times"].toArray(), (QJsonArray{10.0, 140.0}));
+        QFile md2(t.path("notes.md"));
+        QVERIFY(md2.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(md2.readAll()), QString("- Hello [0:10](afterline:t=10.00)\n"));
+
+        // Cutting where someone spoke: the notes are written again.
+        QVERIFY(trimAudio(t.dir, 0, 100, {}, &err));
+        QVERIFY(finishTrim(store, t.id, 0, 100, &rewrite, &err));
+        QVERIFY(rewrite);
+        QVERIFY(!QFile::exists(t.path("notes.json")));
+        QVERIFY(store.get(t.id).notesState.isEmpty());
+        QVERIFY(store.remove(t.id, nullptr));
+    }
+
     void computesTheYearRecap()
     {
         MeetingStore store;

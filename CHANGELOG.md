@@ -10,6 +10,7 @@ All notable changes to AfterLine are documented here. The format follows
 - A safety net for numbers in the notes: amounts, percentages and quantities said in the meeting that no part of the notes mentions are listed under "Other figures mentioned", each with the sentence and a link to the moment.
 - A Copy button on the Transcript tab copies the whole transcript, with times and who spoke.
 - Split a meeting in two (two meetings recorded in a row): the scissors next to the waveform, or ⋯ → Split into two meetings. AfterLine suggests the long quiet stretch between them, or uses the moment you clicked; audio, transcript and history are divided, and notes are written again for each part.
+- Trim the start or end of a meeting: the crop button next to the waveform, or ⋯ → Trim the start or end…, then drag the two handles. The cut audio and transcript are deleted, times move to match, and notes are written again only if something said was cut.
 - Filler words on every meeting: a row above the tabs shows how many you and the others used (and per minute), with each side's words under Details. Same context rules as the recap, plus your own words. The recap also compares your filler words with everyone else's.
 - Recording stops by itself when the call ends: when the meeting app (Zoom, Teams, Meet in a browser, Discord, ...) stops using the microphone or is closed, a 30-second countdown appears with "Keep recording"; rejoining cancels it. On by default; Settings → General.
 

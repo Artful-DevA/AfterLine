@@ -11,6 +11,8 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QLocale>
+#include <functional>
+#include <QRegularExpression>
 
 #include <algorithm>
 #include <vector>
@@ -211,6 +213,182 @@ bool finishSplit(MeetingStore &store, const QString &meetingId, const QString &s
     store.save(second);
     store.reindex(first.id);
     store.reindex(second.id);
+    return true;
+}
+
+bool trimAudio(const QString &dir, double start, double end, const std::function<void(double)> &progress,
+               QString *error)
+{
+    struct Track { const char *audio; const char *peaks; int bitrate; };
+    const Track tracks[] = {{audio::Recorder::kComputerFile, audio::Recorder::kComputerPeaks, 48000},
+                            {audio::Recorder::kMicrophoneFile, audio::Recorder::kMicrophonePeaks, 32000}};
+    const uint64_t from = uint64_t(std::max(0.0, start) * kRate), to = uint64_t(std::max(start, end) * kRate);
+    for (int ti = 0; ti < 2; ++ti) {
+        const Track &t = tracks[ti];
+        const QString src = dir + "/" + t.audio;
+        if (!QFile::exists(src))
+            continue;
+        std::string err;
+        OggOpusReader in;
+        if (!in.open(src.toStdString(), kRate, &err)) {
+            if (error)
+                *error = QString::fromStdString(err);
+            return false;
+        }
+        const uint64_t total = std::max<uint64_t>(1, in.length());
+        OggOpusWriter::Options o;
+        o.bitrate = t.bitrate;
+        o.syncSeconds = 0;
+        OggOpusWriter keep;
+        const QString tmp = src + ".part";
+        if (!keep.open(tmp.toStdString(), o, &err)) {
+            if (error)
+                *error = QString::fromStdString(err);
+            return false;
+        }
+        in.seek(from);
+        std::vector<float> buf(static_cast<size_t>(kRate));
+        uint64_t pos = from;
+        size_t got;
+        while (pos < to && (got = in.read(buf.data(), size_t(std::min<uint64_t>(buf.size(), to - pos)))) > 0) {
+            keep.write(buf.data(), got);
+            pos += got;
+            if (progress)
+                progress((ti + double(pos) / double(total)) / 2.0);
+        }
+        if (!keep.close()) {
+            QFile::remove(tmp);
+            if (error)
+                *error = QStringLiteral("Writing the trimmed audio failed");
+            return false;
+        }
+        QFile::remove(src);
+        if (!QFile::rename(tmp, src)) {
+            if (error)
+                *error = QStringLiteral("Could not replace %1").arg(src);
+            return false;
+        }
+        const QByteArray peaks = readAll(dir + "/" + t.peaks);
+        const int a = std::min<int>(peaks.size(), int(start * kPeaksPerSecond));
+        const int b = std::min<int>(peaks.size(), int(end * kPeaksPerSecond));
+        writeAll(dir + "/" + t.peaks, peaks.mid(a, std::max(0, b - a)));
+    }
+    return true;
+}
+
+void shiftNoteTimes(QJsonObject &notes, double offset)
+{
+    std::function<QJsonValue(const QJsonValue &)> shift = [&](const QJsonValue &v) -> QJsonValue {
+        if (v.isArray()) {
+            QJsonArray a;
+            for (const auto x : v.toArray())
+                a.append(shift(x));
+            return a;
+        }
+        if (!v.isObject())
+            return v;
+        QJsonObject o = v.toObject();
+        for (auto it = o.begin(); it != o.end(); ++it) {
+            if (it.key() == "start" && it.value().isDouble()) {
+                const double t = it.value().toDouble();
+                it.value() = t >= 0 ? std::max(0.0, t - offset) : t;
+            } else if (it.key() == "times" && it.value().isArray()) {
+                QJsonArray ts;
+                for (const auto x : it.value().toArray())
+                    ts.append(std::max(0.0, x.toDouble() - offset));
+                it.value() = ts;
+            } else {
+                it.value() = shift(it.value());
+            }
+        }
+        return o;
+    };
+    notes = shift(notes).toObject();
+}
+
+QString shiftTimeLinks(const QString &markdown, double offset)
+{
+    static const QRegularExpression link(R"(\[(\d+:\d{2}(?::\d{2})?)\]\(afterline:t=([\d.]+)\))");
+    QString out;
+    int last = 0;
+    auto it = link.globalMatch(markdown);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        out += markdown.mid(last, m.capturedStart() - last);
+        const double t = std::max(0.0, m.captured(2).toDouble() - offset);
+        const int s = int(t);
+        const QString label = s >= 3600 ? QString("%1:%2:%3").arg(s / 3600).arg(s / 60 % 60, 2, 10, QChar('0')).arg(s % 60, 2, 10, QChar('0'))
+                                        : QString("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QChar('0'));
+        out += QString("[%1](afterline:t=%2)").arg(label).arg(t, 0, 'f', 2);
+        last = m.capturedEnd();
+    }
+    return out + markdown.mid(last);
+}
+
+bool finishTrim(MeetingStore &store, const QString &meetingId, double start, double end, bool *notesRewrite,
+                QString *error)
+{
+    MeetingInfo m = store.get(meetingId);
+    if (!m.isValid()) {
+        if (error)
+            *error = QStringLiteral("The meeting is gone");
+        return false;
+    }
+    bool linesCut = false;
+    Transcript t;
+    if (m.hasTranscript() && t.load(m.path("transcript.json"))) {
+        Transcript kept = t;
+        kept.segments.clear();
+        for (auto s : t.segments) {
+            if (s.start >= start && s.start < end) {
+                s.start -= start;
+                s.end = std::min(s.end, end) - start;
+                kept.segments.push_back(s);
+            } else {
+                linesCut = true;
+            }
+        }
+        writeJsonFile(m.path("transcript.json"), kept.toJson());
+    }
+    QFile::remove(m.path("transcript.original.json"));
+    QFile::remove(m.path("live-transcript.json"));
+    if (linesCut) {
+        // What was said changed: the notes are written again.
+        for (const char *f : {"notes.json", "notes.md", "tasks.json"})
+            QFile::remove(m.path(f));
+        m.notesState.clear();
+    } else {
+        // Only silence or nothing said was cut: the notes stay, their times move.
+        if (QFile::exists(m.path("notes.json"))) {
+            QJsonObject n = readJsonFile(m.path("notes.json"));
+            shiftNoteTimes(n, start);
+            writeJsonFile(m.path("notes.json"), n);
+        }
+        QFile md(m.path("notes.md"));
+        if (md.open(QIODevice::ReadOnly)) {
+            const QString text = QString::fromUtf8(md.readAll());
+            md.close();
+            writeAll(m.path("notes.md"), shiftTimeLinks(text, start).toUtf8());
+        }
+    }
+    QJsonArray events;
+    for (const auto v : m.events) {
+        QJsonObject e = v.toObject();
+        const double et = e["t"].toDouble();
+        if (et >= start && et <= end) {
+            e["t"] = et - start;
+            events.append(e);
+        }
+    }
+    m.events = events;
+    m.created = m.created.addMSecs(qint64(start * 1000));
+    m.duration = end - start;
+    const auto fmt = [](double s) { return QString("%1:%2").arg(int(s) / 60).arg(int(s) % 60, 2, 10, QChar('0')); };
+    store.addEvent(m, 0, "trimmed", QObject::tr("Trimmed: kept %1 to %2 of the original").arg(fmt(start), fmt(end)));
+    store.save(m);
+    store.reindex(m.id);
+    if (notesRewrite)
+        *notesRewrite = linesCut;
     return true;
 }
 

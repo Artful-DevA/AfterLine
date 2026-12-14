@@ -132,6 +132,44 @@ void Waveform::setMarkers(const QVector<QPair<double, QString>> &markers)
     update();
 }
 
+void Waveform::setTrimMode(bool on)
+{
+    m_trimming = on;
+    m_dragging = 0;
+    m_trimStart = 0;
+    m_trimEnd = m_duration;
+    setCursor(on ? Qt::SizeHorCursor : Qt::PointingHandCursor);
+    update();
+    if (on)
+        Q_EMIT trimChanged(m_trimStart, m_trimEnd);
+}
+
+int Waveform::handleAt(int x) const
+{
+    if (m_duration <= 0)
+        return 0;
+    const double sx = m_trimStart / m_duration * width(), ex = m_trimEnd / m_duration * width();
+    if (std::abs(x - sx) <= 10)
+        return 1;
+    if (std::abs(x - ex) <= 10)
+        return 2;
+    return 0;
+}
+
+void Waveform::dragHandleTo(int x)
+{
+    const double t = timeAt(x);
+    const double gap = std::min(5.0, m_duration / 4);  // keep at least a few seconds
+    if (m_dragging == 1)
+        m_trimStart = std::clamp(t, 0.0, m_trimEnd - gap);
+    else if (m_dragging == 2)
+        m_trimEnd = std::clamp(t, m_trimStart + gap, m_duration);
+    update();
+    Q_EMIT trimChanged(m_trimStart, m_trimEnd);
+}
+
+void Waveform::mouseReleaseEvent(QMouseEvent *) { m_dragging = 0; }
+
 double Waveform::timeAt(int x) const
 {
     return m_duration <= 0 ? 0 : std::clamp(double(x) / std::max(1, width()) * m_duration, 0.0, m_duration);
@@ -179,10 +217,39 @@ void Waveform::paintEvent(QPaintEvent *)
     // Playhead.
     p.setPen(QPen(Theme::color(Token::Text), 1.5));
     p.drawLine(QPointF(playX, 0), QPointF(playX, h));
+
+    // Trim: grey out what will be cut, and draw the two handles.
+    if (m_trimming && m_duration > 0) {
+        QColor shade = Theme::color(Token::Background);
+        shade.setAlpha(200);
+        const double sx = m_trimStart / m_duration * w, ex = m_trimEnd / m_duration * w;
+        p.setPen(Qt::NoPen);
+        p.setBrush(shade);
+        p.drawRect(QRectF(0, 0, sx, h));
+        p.drawRect(QRectF(ex, 0, w - ex, h));
+        const QColor accent = Theme::color(Token::Accent);
+        for (double x : {sx, ex}) {
+            p.setPen(QPen(accent, 2));
+            p.drawLine(QPointF(x, 0), QPointF(x, h));
+            p.setPen(Qt::NoPen);
+            p.setBrush(accent);
+            p.drawRoundedRect(QRectF(x - 4, h / 2.0 - 9, 8, 18), 3, 3);
+        }
+    }
 }
 
 void Waveform::mousePressEvent(QMouseEvent *e)
 {
+    if (m_trimming && e->button() == Qt::LeftButton && m_duration > 0) {
+        const int x = int(e->position().x());
+        m_dragging = handleAt(x);
+        if (!m_dragging) {  // a click moves the nearer handle there
+            const double t = timeAt(x);
+            m_dragging = std::abs(t - m_trimStart) <= std::abs(t - m_trimEnd) ? 1 : 2;
+        }
+        dragHandleTo(x);
+        return;
+    }
     if (e->button() == Qt::LeftButton && m_duration > 0)
         Q_EMIT seekRequested(timeAt(int(e->position().x())));
 }
@@ -192,6 +259,12 @@ void Waveform::mouseMoveEvent(QMouseEvent *e)
     if (m_duration <= 0)
         return;
     const double t = timeAt(int(e->position().x()));
+    if (m_trimming) {
+        if (m_dragging && (e->buttons() & Qt::LeftButton))
+            dragHandleTo(int(e->position().x()));
+        QToolTip::showText(e->globalPosition().toPoint(), formatTime(t), this);
+        return;
+    }
     if (e->buttons() & Qt::LeftButton)
         Q_EMIT seekRequested(t);
     QString tip = formatTime(t);

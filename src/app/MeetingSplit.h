@@ -5,6 +5,7 @@
 // the notes, which covered both, are written again for each part.
 #pragma once
 
+#include <QJsonObject>
 #include <QString>
 
 #include <functional>
@@ -28,5 +29,18 @@ bool splitAudio(const QString &fromDir, const QString &toDir, double at, const s
 // first. `secondDir` is from prepareSplit(). Returns the new meeting's id.
 QString prepareSplit(MeetingStore &store, const QString &meetingId, double at);
 bool finishSplit(MeetingStore &store, const QString &meetingId, const QString &secondId, double at, QString *error);
+
+// Trimming: keep only [start, end) of a meeting.
+// Step 1, any thread: cut both audio tracks and their overviews in place.
+bool trimAudio(const QString &dir, double start, double end, const std::function<void(double)> &progress,
+               QString *error);
+// Step 2, the store's thread: cut the transcript and history and move every
+// time to the new start. If transcript lines were cut, the notes are removed
+// (to be written again) and *notesRewrite is set; otherwise their times move.
+bool finishTrim(MeetingStore &store, const QString &meetingId, double start, double end, bool *notesRewrite,
+                QString *error);
+// Moves every time in notes ("start", "times", afterline:t= links) by -offset.
+void shiftNoteTimes(QJsonObject &notes, double offset);
+QString shiftTimeLinks(const QString &markdown, double offset);
 
 }  // namespace afterline

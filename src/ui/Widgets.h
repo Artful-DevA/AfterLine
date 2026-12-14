@@ -59,16 +59,23 @@ public:
     void setPosition(double seconds);
     void setMarkers(const QVector<QPair<double, QString>> &markers);
     void setCompact(bool compact) { m_compact = compact; update(); }
+    // Trim mode: two handles choose the part to keep; outside is greyed.
+    void setTrimMode(bool on);
+    bool trimMode() const { return m_trimming; }
+    double trimStart() const { return m_trimStart; }
+    double trimEnd() const { return m_trimEnd; }
     QSize sizeHint() const override { return {400, m_compact ? 40 : 96}; }
     QSize minimumSizeHint() const override { return {120, 32}; }
 
 Q_SIGNALS:
     void seekRequested(double seconds);
+    void trimChanged(double start, double end);
 
 protected:
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *e) override;
     void mouseMoveEvent(QMouseEvent *e) override;
+    void mouseReleaseEvent(QMouseEvent *e) override;
 
 private:
     double timeAt(int x) const;
@@ -76,6 +83,11 @@ private:
     double m_duration = 0, m_position = 0;
     QVector<QPair<double, QString>> m_markers;
     bool m_compact = false;
+    bool m_trimming = false;
+    double m_trimStart = 0, m_trimEnd = 0;
+    int m_dragging = 0;  // 1: start handle, 2: end handle
+    int handleAt(int x) const;
+    void dragHandleTo(int x);
 };
 
 // An on/off switch. It is a QCheckBox (same signals), drawn as a switch with

@@ -45,6 +45,8 @@ public:
     // Two meetings recorded in a row: split into two at the playhead or at
     // the long quiet stretch between them.
     void splitMeeting();
+    // Cut the start and/or end: drag two handles on the waveform.
+    void startTrim();
     void toggleAsk();
     void findInTranscript();
     void closeMeeting();
@@ -90,6 +92,10 @@ private:
     QLabel *m_fillerSummary = nullptr, *m_fillerDetails = nullptr;
     QPushButton *m_fillerToggle = nullptr;
     void updateFillers();
+    void endTrim();
+    void applyTrim();
+    QWidget *m_trimBar = nullptr;
+    QLabel *m_trimText = nullptr;
     void finishSplitting(bool audioOk, const QString &error, double at, const QString &firstId,
                          const QString &secondId);
     QTabWidget *m_tabs;

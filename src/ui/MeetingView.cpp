@@ -87,6 +87,7 @@ MeetingView::MeetingView(AppContext ctx, QWidget *parent) : QWidget(parent), m_c
     auto *more = iconButton("more", tr("More actions"));
     auto *menu = new QMenu(more);
     menu->addAction(icon("edit"), tr("Rename"), this, &MeetingView::rename);
+    menu->addAction(icon("trim"), tr("Trim the start or end…"), this, &MeetingView::startTrim);
     menu->addAction(icon("scissors"), tr("Split into two meetings…"), this, &MeetingView::splitMeeting);
     QMenu *folderMenu = menu->addMenu(icon("folder"), tr("Move to folder"));
     connect(folderMenu, &QMenu::aboutToShow, this, [this, folderMenu] { fillFolderMenu(folderMenu); });
@@ -243,10 +244,50 @@ MeetingView::MeetingView(AppContext ctx, QWidget *parent) : QWidget(parent), m_c
     m_mini = new Waveform;
     m_mini->setCompact(true);
     pb->addWidget(m_mini, 1);
+    auto *trim = iconButton("trim", tr("Trim the start or end"));
+    connect(trim, &QPushButton::clicked, this, &MeetingView::startTrim);
+    pb->addWidget(trim);
     auto *cut = iconButton("scissors", tr("Split into two meetings at the playhead (two meetings recorded in a row)"));
     connect(cut, &QPushButton::clicked, this, &MeetingView::splitMeeting);
     pb->addWidget(cut);
+
+    // Trim mode: what will be kept, and the buttons to cut or cancel.
+    m_trimBar = new QWidget;
+    m_trimBar->setObjectName("Banner");
+    m_trimBar->setAttribute(Qt::WA_StyledBackground);
+    {
+        auto *tb = new QHBoxLayout(m_trimBar);
+        tb->setContentsMargins(14, 8, 8, 8);
+        auto *ti = new QLabel;
+        ti->setPixmap(icon("trim", Theme::color(Token::Accent)).pixmap(18, 18));
+        tb->addWidget(ti);
+        m_trimText = label({});
+        m_trimText->setTextFormat(Qt::RichText);
+        tb->addWidget(m_trimText, 1);
+        auto *cancelTrim = new QPushButton(tr("Cancel"));
+        auto *doTrim = new QPushButton(icon("trim", Theme::color(Token::OnAccent)), tr("Trim"));
+        doTrim->setObjectName("Primary");
+        for (auto *b : {cancelTrim, doTrim})
+            b->setCursor(Qt::PointingHandCursor);
+        connect(cancelTrim, &QPushButton::clicked, this, &MeetingView::endTrim);
+        connect(doTrim, &QPushButton::clicked, this, &MeetingView::applyTrim);
+        tb->addWidget(cancelTrim);
+        tb->addWidget(doTrim);
+    }
+    m_trimBar->hide();
+    v->addWidget(m_trimBar);
     v->addWidget(m_playerBar);
+    connect(m_mini, &Waveform::trimChanged, this, [this](double start, double end) {
+        const double duration = m_player->duration() > 0 ? m_player->duration() : m_meeting.duration;
+        QStringList cut;
+        if (start > 0.5)
+            cut << tr("the first %1").arg(formatTime(start));
+        if (end < duration - 0.5)
+            cut << tr("the last %1").arg(formatTime(duration - end));
+        m_trimText->setText(tr("<b>Keep %1 to %2</b> (%3 long). Drag the handles on the waveform.")
+                                .arg(formatTime(start), formatTime(end), formatTime(end - start)) +
+                            (cut.isEmpty() ? QString() : "<br>" + tr("Cuts %1.").arg(cut.join(tr(" and ")))));
+    });
     m_split->addWidget(main);
 
     m_ask = new AskPanel(ctx);
@@ -335,6 +376,8 @@ void MeetingView::rename()
 void MeetingView::open(const QString &meetingId, double seekTo)
 {
     if (meetingId != m_meeting.id) {
+        if (m_mini->trimMode())
+            endTrim();
         m_player->close();
         m_meeting = m_ctx.store->get(meetingId);
         reload();
@@ -354,8 +397,87 @@ void MeetingView::closeMeeting()
     m_meeting = {};
 }
 
+void MeetingView::startTrim()
+{
+    if (!m_meeting.isValid() || m_meeting.state == "recording" || !m_meeting.hasAudio())
+        return;
+    if (m_ctx.processing->isQueuedOrRunning(m_meeting.id)) {
+        inform(this, tr("Still being processed"),
+               tr("This meeting is being transcribed or its notes are being written. Wait for that to finish, or "
+                  "cancel it, before trimming."),
+               Tone::Info, "trim");
+        return;
+    }
+    if (m_player->playing())
+        togglePlay();
+    m_mini->setTrimMode(true);
+    m_trimBar->show();
+}
+
+void MeetingView::endTrim()
+{
+    m_mini->setTrimMode(false);
+    m_trimBar->hide();
+}
+
+void MeetingView::applyTrim()
+{
+    const double duration = m_player->duration() > 0 ? m_player->duration() : m_meeting.duration;
+    const double start = m_mini->trimStart() < 0.5 ? 0 : m_mini->trimStart();
+    const double end = m_mini->trimEnd() > duration - 0.5 ? duration : m_mini->trimEnd();
+    if (start <= 0 && end >= duration) {
+        endTrim();
+        return;
+    }
+    if (!confirm(this, tr("Trim this meeting?"),
+                 tr("AfterLine keeps %1 to %2 (%3) and deletes the rest of the audio and transcript for good. If "
+                    "something said is cut, the notes are written again; otherwise they stay.")
+                     .arg(formatTime(start), formatTime(end), formatTime(end - start)),
+                 tr("Trim"), Tone::Danger, "trim"))
+        return;
+    endTrim();
+    m_player->close();
+    const QString id = m_meeting.id, dir = m_meeting.dir;
+    auto *wait = new QProgressDialog(tr("Trimming the audio…"), QString(), 0, 100, this);
+    wait->setWindowTitle(tr("Trimming"));
+    wait->setWindowModality(Qt::WindowModal);
+    wait->setMinimumDuration(0);
+    wait->setValue(0);
+    QPointer<MeetingView> self(this);
+    QPointer<QProgressDialog> dlg(wait);
+    std::thread([self, dlg, id, dir, start, end] {
+        QString error;
+        const bool ok = trimAudio(dir, start, end, [dlg](double f) {
+            QMetaObject::invokeMethod(qApp, [dlg, f] {
+                if (dlg)
+                    dlg->setValue(int(f * 100));
+            });
+        }, &error);
+        QMetaObject::invokeMethod(qApp, [self, dlg, ok, error, id, start, end] {
+            if (dlg)
+                dlg->deleteLater();
+            if (!self)
+                return;
+            QString err = error;
+            bool rewrite = false;
+            if (!ok || !finishTrim(*self->m_ctx.store, id, start, end, &rewrite, &err)) {
+                inform(self, tr("Could not trim"), tr("The meeting was not trimmed: %1").arg(err), Tone::Warning);
+            } else if (rewrite) {
+                const ModelSpec *notes = findModel(self->m_ctx.settings->notesModel());
+                if (notes && notes->installed() && self->m_ctx.store->get(id).hasTranscript())
+                    self->m_ctx.processing->writeNotes(id);
+            }
+            Q_EMIT self->changed(id);
+            self->m_meeting = {};
+            self->open(id);
+        });
+    }).detach();
+}
+
 void MeetingView::splitMeeting()
 {
+    if (m_mini->trimMode())
+        endTrim();
     if (!m_meeting.isValid() || m_meeting.state == "recording")
         return;
     if (m_ctx.processing->isQueuedOrRunning(m_meeting.id)) {
