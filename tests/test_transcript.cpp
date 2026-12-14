@@ -262,6 +262,42 @@ private Q_SLOTS:
         QVERIFY(notesToMarkdown(n).contains("- Pilot with 10 dispatchers. [1:00]"));
     }
 
+    void keepsNumbersTheNotesMissed()
+    {
+        std::vector<notes::Line> lines;
+        auto add = [&](const char *src, const char *text) {
+            notes::Line l;
+            l.id = int(lines.size());
+            l.start = 10.0 * l.id;
+            l.source = src;
+            l.text = text;
+            lines.push_back(l);
+        };
+        add("computer", "We budgeted around 15 dollars per user per month for this.");
+        add("computer", "Last month a missed handoff cost us a penalty of about 8,000 dollars.");
+        add("computer", "About 60 percent of the machines are thin clients with 4 GB of memory.");
+        add("computer", "Thanks for joining, see you next week.");
+        add("microphone", "Let's do it in 2 weeks.");
+        const QJsonObject n{
+            {"key_points", QJsonArray{QJsonObject{{"text", "A missed handoff cost an $8000 penalty."}}}},
+            {"themes", QJsonArray{QJsonObject{{"heading", "Hardware"},
+                                              {"points", QJsonArray{QJsonObject{{"text", "60% use thin clients."}}}}}}},
+            {"dates", QJsonArray{QJsonObject{{"date", "in 2 weeks"}, {"text", "Start"}}}},
+        };
+        const QJsonArray missed = notes::uncoveredFigures(lines, n);
+        // The budget (15) and the memory (4 GB) were missed; the penalty,
+        // the 60 % and "2 weeks" are in the notes.
+        QCOMPARE(missed.size(), 2);
+        QCOMPARE(missed[0].toObject()["text"].toString(), QString("We budgeted around 15 dollars per user per month for this."));
+        QCOMPARE(missed[0].toObject()["sources"].toArray(), QJsonArray{0});
+        QCOMPARE(missed[0].toObject()["start"].toDouble(), 0.0);
+        QVERIFY(missed[1].toObject()["text"].toString().contains("4 GB"));
+        // Notes that mention everything add nothing.
+        QJsonObject full = n;
+        full["summary"] = "Budget 15 dollars; 4 GB machines.";
+        QVERIFY(notes::uncoveredFigures(lines, full).isEmpty());
+    }
+
     void dropsNotesWithoutValidCitations()
     {
         const auto all = lines();

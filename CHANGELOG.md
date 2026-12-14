@@ -7,6 +7,7 @@ All notable changes to AfterLine are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- A safety net for numbers in the notes: amounts, percentages and quantities said in the meeting that no part of the notes mentions are listed under "Other figures mentioned", each with the sentence and a link to the moment.
 - A Copy button on the Transcript tab copies the whole transcript, with times and who spoke.
 - Split a meeting in two (two meetings recorded in a row): the scissors next to the waveform, or ⋯ → Split into two meetings. AfterLine suggests the long quiet stretch between them, or uses the moment you clicked; audio, transcript and history are divided, and notes are written again for each part.
 - Filler words on every meeting: a row above the tabs shows how many you and the others used (and per minute), with each side's words under Details. Same context rules as the recap, plus your own words. The recap also compares your filler words with everyone else's.

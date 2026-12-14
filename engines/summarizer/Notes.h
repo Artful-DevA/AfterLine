@@ -56,6 +56,11 @@ QString synthesisUserPrompt(const QString &title, const QJsonObject &merged, QHa
 QJsonObject validateSynthesis(const QJsonObject &raw, const QHash<QString, QJsonObject> &refs);
 // Meeting types the synthesis recognises.
 QStringList meetingTypes();
+// Safety net for numbers: transcript lines with an amount, a percentage or a
+// quantity ("$15 per user", "8,000 dollars", "60 percent", "4 gigabytes")
+// that no part of the notes mentions. One point per line, with its citation;
+// at most `limit`.
+QJsonArray uncoveredFigures(const std::vector<Line> &lines, const QJsonObject &notes, int limit = 12);
 QString askSystemPrompt();
 QString askUserPrompt(const QString &question, const QJsonArray &passages);
 

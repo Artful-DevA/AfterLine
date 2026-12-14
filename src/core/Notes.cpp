@@ -197,7 +197,9 @@ QString notesToMarkdown(const MeetingNotes &notes, bool links, const QSet<QStrin
     // 2. The notes, by theme.
     for (const auto v : themes) {
         const QJsonObject t = v.toObject();
-        const QString heading = t["rest"].toBool() ? tr("Also discussed") : t["heading"].toString();
+        const QString heading = t["rest"].toBool()      ? tr("Also discussed")
+                                : t["figures"].toBool() ? tr("Other figures mentioned")
+                                                        : t["heading"].toString();
         md += "## " + escape(heading) + "\n\n";
         for (const auto p : t["points"].toArray())
             md += "- " + escape(withoutIds(p.toObject()["text"].toString())) + stamps(p.toObject(), links) + "\n";

@@ -417,6 +417,19 @@ int main(int argc, char **argv)
     }
     if (merged["summary"].toString().isEmpty())
         merged["summary"] = summaries.join(' ');
+    // Numbers people said that the notes do not mention: kept, with where.
+    const QJsonArray figures = notes::uncoveredFigures(lines, merged);
+    if (!figures.isEmpty()) {
+        QJsonArray points = merged["key_points"].toArray();
+        for (const auto f : figures)
+            points.append(f);
+        merged["key_points"] = points;
+        if (synthesised) {
+            QJsonArray themes = merged["themes"].toArray();
+            themes.append(QJsonObject{{"heading", QString()}, {"figures", true}, {"points", figures}});
+            merged["themes"] = themes;
+        }
+    }
     // Detailed notes keep each part's summary with where it starts.
     QJsonArray partList;
     for (int i = 0; i < summaries.size() && i < parts; ++i)

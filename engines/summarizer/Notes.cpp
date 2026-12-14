@@ -607,6 +607,74 @@ QJsonObject validateSynthesis(const QJsonObject &raw, const QHash<QString, QJson
     return out;
 }
 
+namespace {
+// Every piece of text in the notes, numbers without thousands separators.
+void collectText(const QJsonValue &v, QString &out)
+{
+    if (v.isString()) {
+        out += v.toString() + '\n';
+    } else if (v.isArray()) {
+        for (const auto x : v.toArray())
+            collectText(x, out);
+    } else if (v.isObject()) {
+        const QJsonObject o = v.toObject();
+        for (auto it = o.begin(); it != o.end(); ++it)
+            if (it.key() != "sources" && it.key() != "refs")
+                collectText(it.value(), out);
+    }
+}
+
+QString withoutThousands(QString s)
+{
+    static const QRegularExpression sep(R"((?<=\d)[,  ](?=\d{3}\b))");
+    return s.remove(sep);
+}
+}  // namespace
+
+QJsonArray uncoveredFigures(const std::vector<Line> &lines, const QJsonObject &notes, int limit)
+{
+    QString covered;
+    collectText(notes, covered);
+    covered = withoutThousands(covered);
+    static const QRegularExpression figure(
+        R"([$€£]\s?\d[\d, ]*(?:\.\d+)?(?:\s?(?:k|m|bn|million|billion|thousand)\b)?)"
+        R"(|\b\d[\d,]*(?:\.\d+)?\s?(?:%|percent\b|per cent\b|dollars?\b|bucks\b|euros?\b|pounds?\b|)"
+        R"(k\b|thousand\b|million\b|billion\b|gb\b|gigabytes?\b|mb\b|megabytes?\b|tb\b|terabytes?\b|)"
+        R"(hours?\b|hrs?\b|minutes?\b|mins?\b|seconds?\b|days?\b|weeks?\b|months?\b|years?\b|)"
+        R"(people\b|persons?\b|users?\b|seats?\b|customers?\b|clients?\b|employees?\b|staff\b|members?\b|)"
+        R"(engineers?\b|developers?\b|students?\b|dispatchers?\b|licen[cs]es?\b|units?\b|orders?\b|times\b|x\b))",
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression digits(R"(\d[\d,]*(?:\.\d+)?)");
+    QJsonArray out;
+    for (const auto &l : lines) {
+        QStringList missing;
+        auto it = figure.globalMatch(l.text);
+        while (it.hasNext()) {
+            const auto m = it.next();
+            const auto d = digits.match(m.captured(0));
+            if (!d.hasMatch())
+                continue;
+            const QString core = withoutThousands(d.captured(0)).remove(',');
+            const QRegularExpression inNotes("(?<![\\d.])" + QRegularExpression::escape(core) + "(?![\\d])");
+            if (!covered.contains(inNotes) && !missing.contains(core))
+                missing << core;
+        }
+        if (missing.isEmpty())
+            continue;
+        QString text = l.text.simplified();
+        if (text.size() > 240)
+            text = text.left(237) + "...";
+        out.append(QJsonObject{{"text", text},
+                               {"sources", QJsonArray{l.id}},
+                               {"start", l.start},
+                               {"times", QJsonArray{l.start}}});
+        covered += missing.join(' ') + '\n';  // one mention per figure
+        if (out.size() >= limit)
+            break;
+    }
+    return out;
+}
+
 QString askSystemPrompt()
 {
     return "You answer questions about the user's recorded meetings using only the numbered passages provided. "
