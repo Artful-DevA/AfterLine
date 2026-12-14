@@ -9,6 +9,7 @@
 #include "core/Paths.h"
 
 #include <QDateTime>
+#include <algorithm>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -96,10 +97,11 @@ int Processing::threads() const { return m_settings.threads(); }
 
 bool Processing::isQueuedOrRunning(const QString &meetingId) const
 {
-    if (m_proc && m_current.meetingId == meetingId)
+    // Filing into a folder only reads the notes; it never holds a meeting up.
+    if (m_proc && m_current.meetingId == meetingId && m_current.kind != Kind::Organize)
         return true;
     for (const auto &j : m_queue)
-        if (j.meetingId == meetingId)
+        if (j.meetingId == meetingId && j.kind != Kind::Organize)
             return true;
     return false;
 }
@@ -348,6 +350,52 @@ int Processing::organizeAll()
     return n;
 }
 
+void Processing::countPending(int *transcripts, int *notes) const
+{
+    int t = 0, n = 0;
+    const ModelSpec *notesModel = findModel(m_settings.notesModel());
+    const bool canNotes = notesModel && notesModel->installed() && engineAvailable(Kind::Notes);
+    for (const auto &m : m_store.list()) {
+        if (m.state == "recording" || isQueuedOrRunning(m.id))
+            continue;
+        if (!m.hasTranscript()) {
+            if (m.hasAudio())
+                ++t;
+        } else if (canNotes && !m.hasNotes() && !m.transcriptIsEmpty()) {
+            ++n;
+        }
+    }
+    if (transcripts)
+        *transcripts = t;
+    if (notes)
+        *notes = n;
+}
+
+int Processing::processAll()
+{
+    const ModelSpec *notesModel = findModel(m_settings.notesModel());
+    const bool canNotes = notesModel && notesModel->installed() && engineAvailable(Kind::Notes);
+    // Oldest first, so the library fills in in order.
+    QList<MeetingInfo> list = m_store.list();
+    std::sort(list.begin(), list.end(),
+              [](const MeetingInfo &a, const MeetingInfo &b) { return a.created < b.created; });
+    int queued = 0;
+    for (const auto &m : list) {
+        if (m.state == "recording" || isQueuedOrRunning(m.id))
+            continue;
+        if (!m.hasTranscript()) {
+            if (m.hasAudio() && transcribe(m.id)) {
+                if (canNotes)
+                    m_notesAfter.insert(m.id);
+                ++queued;
+            }
+        } else if (canNotes && !m.hasNotes() && !m.transcriptIsEmpty() && writeNotes(m.id)) {
+            ++queued;
+        }
+    }
+    return queued;
+}
+
 QJsonArray Processing::passagesOf(const QString &requestId) const { return m_lastPassages.value(requestId); }
 
 void Processing::enqueue(const Job &job)
@@ -368,7 +416,15 @@ void Processing::startNext()
         return;
     if (m_askProc)
         return;  // after the answer
-    m_current = m_queue.dequeue();
+    // Filing meetings into folders is a nicety: transcripts and notes go
+    // first, so a slow filing job never holds them up.
+    int next = 0;
+    for (int i = 0; i < m_queue.size(); ++i)
+        if (m_queue[i].kind != Kind::Organize) {
+            next = i;
+            break;
+        }
+    m_current = m_queue.takeAt(next);
     m_buffer.clear();
     m_error.clear();
     m_stage.clear();
@@ -496,7 +552,8 @@ void Processing::onExit(int code, QProcess::ExitStatus status)
             m_store.reindex(job.meetingId);
         }
         Q_EMIT finished(job.meetingId, job.kind, ok, ok ? QString() : error);
-        if (ok && job.kind == Kind::Transcript && m_settings.autoNotes()) {
+        const bool notesWanted = m_notesAfter.remove(job.meetingId);
+        if (ok && job.kind == Kind::Transcript && (m_settings.autoNotes() || notesWanted)) {
             const ModelSpec *notes = findModel(m_settings.notesModel());
             if (notes && notes->installed())
                 writeNotes(job.meetingId);
@@ -508,6 +565,7 @@ void Processing::onExit(int code, QProcess::ExitStatus status)
 
 void Processing::cancel(const QString &meetingId)
 {
+    m_notesAfter.remove(meetingId);
     for (int i = m_queue.size() - 1; i >= 0; --i)
         if (m_queue[i].meetingId == meetingId) {
             setState(meetingId, m_queue[i].kind, "");

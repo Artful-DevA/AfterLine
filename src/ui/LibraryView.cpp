@@ -425,6 +425,35 @@ LibraryView::LibraryView(AppContext ctx, QWidget *parent) : QWidget(parent), m_c
     connect(m_list, &QListView::customContextMenuRequested, this, &LibraryView::meetingMenu);
     v->addWidget(m_list, 1);
 
+    // Meetings left without a transcript or notes (the queue was stopped,
+    // or automatic processing is off): one click to catch up.
+    m_pending = new QWidget;
+    m_pending->setObjectName("PendingBar");
+    m_pending->setAttribute(Qt::WA_StyledBackground);
+    auto *pl = new QHBoxLayout(m_pending);
+    pl->setContentsMargins(10, 8, 8, 8);
+    pl->setSpacing(8);
+    m_pendingText = label({}, "Muted");
+    m_pendingText->setWordWrap(true);
+    pl->addWidget(m_pendingText, 1);
+    auto *processAll = new QPushButton(tr("Process all"));
+    processAll->setObjectName("SmallButton");
+    processAll->setCursor(Qt::PointingHandCursor);
+    processAll->setToolTip(tr("Transcribe every meeting that has no transcript and write notes for every meeting "
+                              "that has none, one at a time"));
+    connect(processAll, &QPushButton::clicked, this, [this] {
+        const int n = m_ctx.processing->processAll();
+        if (n == 0)
+            inform(this, tr("Nothing to process"),
+                   tr("Download a speech recognition model first (Settings → AI models), or check that the "
+                      "meetings have audio."),
+                   Tone::Info, "transcript");
+        updatePending();
+    });
+    pl->addWidget(processAll);
+    m_pending->hide();
+    v->addWidget(m_pending);
+
     m_download = new QWidget;
     auto *dl = new QVBoxLayout(m_download);
     dl->setContentsMargins(4, 4, 4, 0);
@@ -665,6 +694,24 @@ void LibraryView::refresh()
         m_model->showSearch(q);
     if (q.isEmpty() && !m_selected.isEmpty())
         select(m_selected);
+    updatePending();
+}
+
+void LibraryView::updatePending()
+{
+    int transcripts = 0, notes = 0;
+    m_ctx.processing->countPending(&transcripts, &notes);
+    if (transcripts + notes == 0) {
+        m_pending->hide();
+        return;
+    }
+    QStringList parts;
+    if (transcripts)
+        parts << tr("%n not transcribed", nullptr, transcripts);
+    if (notes)
+        parts << tr("%n without notes", nullptr, notes);
+    m_pendingText->setText(parts.join(" · "));
+    m_pending->show();
 }
 
 void LibraryView::select(const QString &meetingId)

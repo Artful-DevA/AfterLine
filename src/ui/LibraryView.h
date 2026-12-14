@@ -124,6 +124,9 @@ private:
     QLineEdit *m_search;
     QPushButton *m_record;
     QWidget *m_download;
+    QWidget *m_pending;
+    QLabel *m_pendingText;
+    void updatePending();
     QLabel *m_downloadLabel;
     QProgressBar *m_downloadBar;
     QString m_selected;

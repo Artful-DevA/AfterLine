@@ -164,6 +164,7 @@ MeetingView::MeetingView(AppContext ctx, QWidget *parent) : QWidget(parent), m_c
     bl->setContentsMargins(14, 10, 10, 10);
     auto *bt = new QVBoxLayout;
     m_bannerText = label({});
+    m_bannerText->setTextFormat(Qt::PlainText);
     m_bannerProgress = new QProgressBar;
     m_bannerProgress->setRange(0, 1000);
     m_bannerProgress->setFixedHeight(6);
@@ -699,7 +700,8 @@ void MeetingView::updateBanner()
     m_bannerProgress->hide();
     m_bannerAction->hide();
     QString text;
-    const bool running = m_ctx.processing->busy() && m_ctx.processing->currentMeetingId() == m_meeting.id;
+    const bool running = m_ctx.processing->busy() && m_ctx.processing->currentMeetingId() == m_meeting.id &&
+                         m_ctx.processing->currentKind() != Processing::Kind::Organize;
     const bool queued = !running && m_ctx.processing->isQueuedOrRunning(m_meeting.id);
     const ModelSpec *speech = findModel(m_ctx.settings->speechModel());
     if (m_meeting.state == "recording") {
@@ -714,8 +716,36 @@ void MeetingView::updateBanner()
         m_bannerProgress->show();
         m_bannerCancel->show();
     } else if (queued) {
-        text = m_ctx.recording->recording() ? tr("Waiting: processing starts when the current recording ends.")
-                                            : tr("Waiting for another meeting to finish processing.");
+        if (m_ctx.recording->recording()) {
+            text = tr("Waiting: processing starts when the current recording ends.");
+        } else if (m_ctx.processing->busy()) {
+            // Say what is in the way, and let the person stop it.
+            const QString otherId = m_ctx.processing->currentMeetingId();
+            const MeetingInfo other = m_ctx.store->get(otherId);
+            const QString title = other.isValid() ? other.title : tr("another meeting");
+            const int pct = int(m_ctx.processing->currentProgress() * 100);
+            switch (m_ctx.processing->currentKind()) {
+            case Processing::Kind::Transcript:
+                text = tr("Waiting: AfterLine is transcribing “%1” (%2%). One meeting is processed at a time.")
+                           .arg(title)
+                           .arg(pct);
+                break;
+            case Processing::Kind::Notes:
+                text = tr("Waiting: AfterLine is writing notes for “%1” (%2%). One meeting is processed at a time.")
+                           .arg(title)
+                           .arg(pct);
+                break;
+            default:
+                text = tr("Waiting: AfterLine is filing “%1” into a folder.").arg(title);
+                break;
+            }
+            m_bannerAction->setText(tr("Stop that and continue"));
+            m_bannerAction->show();
+            connect(m_bannerAction, &QPushButton::clicked, this,
+                    [this, otherId] { m_ctx.processing->cancel(otherId); });
+        } else {
+            text = tr("Waiting for another meeting to finish processing.");
+        }
         m_bannerCancel->show();
     } else if (m_meeting.transcriptState == "failed" || m_meeting.notesState == "failed") {
         text = m_meeting.lastError;
@@ -748,7 +778,8 @@ void MeetingView::updateBanner()
 
 void MeetingView::onProgress(const QString &id, Processing::Kind, double, const QString &)
 {
-    if (id == m_meeting.id)
+    // A meeting waiting its turn shows how far the one ahead of it is.
+    if (id == m_meeting.id || m_ctx.processing->isQueuedOrRunning(m_meeting.id))
         updateBanner();
 }
 

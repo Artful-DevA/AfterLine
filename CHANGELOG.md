@@ -10,6 +10,7 @@ All notable changes to AfterLine are documented here. The format follows
 - Licence: AfterLine is now source-available under the PolyForm Noncommercial License 1.0.0 instead of MIT. The code stays public and can be read, built and changed; during the beta the official builds may be used by anyone, including at work, but AfterLine may not be sold or repackaged. Versions up to 0.2.5 remain under MIT.
 
 ### Added
+- **Process all** in the sidebar: when meetings are left without a transcript or notes, one click queues them all (oldest first), and each transcribed meeting gets its notes too.
 - A safety net for numbers in the notes: amounts, percentages and quantities said in the meeting that no part of the notes mentions are listed under "Other figures mentioned", each with the sentence and a link to the moment.
 - A Copy button on the Transcript tab copies the whole transcript, with times and who spoke.
 - Split a meeting in two (two meetings recorded in a row): the scissors next to the waveform, or ⋯ → Split into two meetings. AfterLine suggests the long quiet stretch between them, or uses the moment you clicked; audio, transcript and history are divided, and notes are written again for each part.
@@ -18,6 +19,7 @@ All notable changes to AfterLine are documented here. The format follows
 - Recording stops by itself when the call ends: when the meeting app (Zoom, Teams, Meet in a browser, Discord, ...) stops using the microphone or is closed, a 30-second countdown appears with "Keep recording"; rejoining cancels it. On by default; Settings → General.
 
 ### Fixed
+- Meetings could all wait behind a hidden "file into a folder" job and never start. Transcripts and notes now always go first, filing never counts as waiting, and a waiting meeting says what it is waiting for (with **Stop that and continue**).
 - Asking a question while a meeting was being transcribed or its notes written made the question wait (seemingly frozen) until that work finished, with no way to stop it. Questions now have their own lane: background work pauses while one is answered and then continues where it was, and the send button becomes a Stop button while answering.
 - One stuck job could hold up every meeting behind it (notes stuck at "96%", the rest showing "Transcribing"). The organising step of the notes now has a time limit and falls back to the simpler summary; any transcription or notes job that shows no sign of life for 10 minutes is stopped and marked failed (with Try again), and the next meeting continues. Meetings waiting their turn now say "Waiting".
 - Filler words: a tag question someone ends sentence after sentence with ("..., right?", "you know?", "yeah?", "okay?") counts as a filler when it is a habit (at least 3 times and in a fifth of their sentences); asked once, it is still a real question.

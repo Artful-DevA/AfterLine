@@ -22,6 +22,7 @@
 #include <QPointer>
 #include <QProcess>
 #include <QQueue>
+#include <QSet>
 
 namespace afterline {
 
@@ -46,6 +47,13 @@ public:
     bool organize(const QString &meetingId);
     // Organizes every meeting with notes that has no folder; returns how many.
     int organizeAll();
+    // Meetings that could be transcribed, or have a transcript but no notes,
+    // and are not already queued. Notes count only when the notes model is
+    // installed.
+    void countPending(int *transcripts, int *notes) const;
+    // Queues all of them; each transcribed meeting then gets notes too.
+    // Returns how many meetings were queued.
+    int processAll();
     void cancel(const QString &meetingId);
     void cancelAsk(const QString &requestId);
     // The passages an Ask request was answered from (citations index into it).
@@ -56,6 +64,7 @@ public:
     void resumeInterrupted();
 
     bool busy() const { return m_proc != nullptr; }
+    // Transcription or notes for this meeting (folder filing does not count).
     bool isQueuedOrRunning(const QString &meetingId) const;
     QString currentMeetingId() const { return m_current.meetingId; }
     Kind currentKind() const { return m_current.kind; }
@@ -101,6 +110,7 @@ private:
     MeetingStore &m_store;
     Settings &m_settings;
     QQueue<Job> m_queue;
+    QSet<QString> m_notesAfter;  // write notes once these are transcribed
     QHash<QString, QJsonArray> m_lastPassages;
     Job m_current;
     QPointer<QProcess> m_proc;

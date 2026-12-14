@@ -135,9 +135,9 @@ void NotesView::load(const MeetingInfo &meeting, const QString &emptyMessage, co
         const QJsonObject checks = n.data["checks"].toObject();
         const int removed = checks["unsupportedItemsRemoved"].toInt() + checks["ownersCleared"].toInt() +
                             checks["deadlinesCleared"].toInt();
-        info = tr("Written on this computer by %1. Every item links to the moment it was said; check anything "
-                  "important against the transcript.")
-                   .arg(friendlyModelName(n.data["model"].toString()));
+        const QString model = friendlyModelName(n.data["model"].toString());
+        info = (model.isEmpty() ? tr("Written on this computer.") : tr("Written on this computer by %1.").arg(model)) +
+               " " + tr("Every item links to the moment it was said; check anything important against the transcript.");
         if (removed > 0)
             info += " " + tr("%n detail(s) the transcript did not support were left out.", nullptr, removed);
     }
