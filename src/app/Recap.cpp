@@ -9,6 +9,7 @@
 #include <QRegularExpression>
 
 #include <algorithm>
+#include <vector>
 
 namespace afterline {
 
@@ -139,30 +140,58 @@ QList<QPair<QString, int>> countFillers(const QString &text, const QStringList &
 
 QList<QPair<QString, int>> habitualTags(const QString &text)
 {
-    static const QRegularExpression sentences(R"([.!?]+)");
-    const int sentenceCount = int(text.split(sentences, Qt::SkipEmptyParts).size());
+    // A tag question ("..., right?") is a habit, not a real question, when it
+    // ends sentence after sentence: a fifth of everything said, or at least 5
+    // in any stretch of 40 sentences (one speaker's habit inside a long event
+    // with many speakers). An occasional "Friday, right?" is a real question.
+    constexpr int kWindow = 40, kInWindow = 5;
+    static const QRegularExpression sentenceRe(R"([^.!?]*[.!?]+)");
+    QStringList sentences;
+    auto sit = sentenceRe.globalMatch(text);
+    while (sit.hasNext())
+        sentences << sit.next().captured(0);
+    const int sentenceCount = int(sentences.size());
     struct Tag { const char *name; QRegularExpression re; };
     static const QList<Tag> tags = [] {
         QList<Tag> t;
         auto add = [&t](const char *name, const char *re) {
             t.append({name, QRegularExpression(re, QRegularExpression::CaseInsensitiveOption)});
         };
-        add("right?", R"(,\s*right\s*\?)");
-        add("you know?", R"(,\s*you know\s*\?)");
-        add("yeah?", R"(,\s*yeah\s*\?)");
-        add("okay?", R"(,\s*ok(ay)?\s*\?)");
+        add("right?", R"(,\s*right\s*\?+\s*$)");
+        add("you know?", R"(,\s*you know\s*\?+\s*$)");
+        add("yeah?", R"(,\s*yeah\s*\?+\s*$)");
+        add("okay?", R"(,\s*ok(ay)?\s*\?+\s*$)");
         return t;
     }();
     QHash<QString, int> counts;
     for (const auto &tag : tags) {
+        std::vector<char> hit(size_t(sentenceCount), 0);
         int n = 0;
-        auto it = tag.re.globalMatch(text);
-        while (it.hasNext()) {
-            it.next();
-            ++n;
-        }
-        if (n >= 3 && n * 5 >= sentenceCount)
+        for (int i = 0; i < sentenceCount; ++i)
+            if (tag.re.match(sentences[i]).hasMatch()) {
+                hit[size_t(i)] = 1;
+                ++n;
+            }
+        if (n < 3)
+            continue;
+        if (n * 5 >= sentenceCount) {
             counts[tag.name] = n;
+            continue;
+        }
+        // Dense stretches: count each tag in any window that is a habit.
+        std::vector<char> counted(size_t(sentenceCount), 0);
+        int inWindow = 0;
+        for (int i = 0; i < sentenceCount; ++i) {
+            inWindow += hit[size_t(i)];
+            if (i >= kWindow)
+                inWindow -= hit[size_t(i - kWindow)];
+            if (inWindow >= kInWindow)
+                for (int j = std::max(0, i - kWindow + 1); j <= i; ++j)
+                    counted[size_t(j)] |= hit[size_t(j)];
+        }
+        const int habit = int(std::count(counted.begin(), counted.end(), 1));
+        if (habit > 0)
+            counts[tag.name] = habit;
     }
     return ranked(counts);
 }

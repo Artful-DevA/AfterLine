@@ -6,6 +6,9 @@ All notable changes to AfterLine are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Filler words: a speaker who ends sentence after sentence with "..., right?" (or "you know?", "yeah?", "okay?") is now caught in long recordings too. The habit is also recognised in any stretch of 40 sentences, not only across the whole meeting, so one person's habit inside a 4-hour event counts.
+
 ## [0.2.6] - 2026-12-14
 
 ### Changed

@@ -285,6 +285,18 @@ private Q_SLOTS:
         QCOMPARE(habit.size(), 1);
         QCOMPARE(habit.first().first, QString("right?"));
         QCOMPARE(habit.first().second, 4);
+        // A long event: one speaker's habit in a short stretch counts, the
+        // odd real question elsewhere does not.
+        QString talk;
+        for (int i = 0; i < 300; ++i)
+            talk += QString("Point number %1 is covered here. ").arg(i);
+        QString longEvent = "Is the deadline Friday, right? " + talk;
+        for (int i = 0; i < 8; ++i)
+            longEvent += QString("We built project %1, right? It went well. ").arg(i);
+        longEvent += talk + "The venue is booked, right? " + talk;
+        const auto stretch = habitualTags(longEvent);
+        QCOMPARE(stretch.size(), 1);
+        QCOMPARE(stretch.first().second, 8);
         Transcript h;
         TranscriptSegment hs;
         hs.source = "computer";
