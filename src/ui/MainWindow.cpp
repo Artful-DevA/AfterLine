@@ -21,6 +21,7 @@
 #include "ui/Theme.h"
 #include "ui/Widgets.h"
 
+#include <memory>
 #include <QApplication>
 #include <QDate>
 #include <QDesktopServices>
@@ -321,10 +322,12 @@ MainWindow::MainWindow(AppContext ctx, QWidget *parent) : QMainWindow(parent), m
         m_library->setRecording(true, time);
         setWindowTitle(tr("● Recording %1 — AfterLine").arg(time));
     });
+    auto liveId = std::make_shared<QString>();
     connect(ctx.processing, &Processing::progress, this,
-            [this](const QString &id, Processing::Kind kind, double f, const QString &) {
+            [this, liveId](const QString &id, Processing::Kind kind, double f, const QString &) {
                 if (kind == Processing::Kind::Ask || kind == Processing::Kind::Organize)
                     return;
+                *liveId = id;
                 m_library->setLiveStatus(id, (kind == Processing::Kind::Transcript ? tr("Transcribing %1%")
                                                                                    : tr("Notes %1%"))
                                                  .arg(int(f * 100)));
@@ -334,7 +337,15 @@ MainWindow::MainWindow(AppContext ctx, QWidget *parent) : QMainWindow(parent), m
                 m_library->setLiveStatus(id, {});
                 m_library->refresh();
             });
-    connect(ctx.processing, &Processing::queueChanged, m_library, &LibraryView::refresh);
+    connect(ctx.processing, &Processing::queueChanged, this, [this, liveId] {
+        // Work moved back in line (another meeting went first) shows as waiting.
+        if (!liveId->isEmpty() &&
+            !(m_ctx.processing->busy() && m_ctx.processing->currentMeetingId() == *liveId)) {
+            m_library->setLiveStatus(*liveId, {});
+            liveId->clear();
+        }
+        m_library->refresh();
+    });
 
     // Downloads in the sidebar footer.
     auto updateDownloads = [this] {

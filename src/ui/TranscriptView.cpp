@@ -46,12 +46,21 @@ QVariant TranscriptModel::data(const QModelIndex &index, int role) const
     case Qt::DisplayRole:
     case Qt::EditRole: return s.text;
     case Qt::AccessibleTextRole: return formatTime(s.start) + ", " + speakerName(s.source) + ": " + s.text;
+    case Qt::ToolTipRole: return tr("Click the time to play from there. Double-click to correct.");
     case StartRole: return s.start;
     case SourceRole: return s.source;
     case ConfidenceRole: return s.confidence;
     case EditedRole: return s.edited;
     case CurrentRole: return index.row() == m_current;
     case MatchRole: return !m_query.isEmpty() && s.text.contains(m_query, Qt::CaseInsensitive);
+    case ContinuesRole: {
+        // Consecutive lines from the same speaker read as one block, the way
+        // a chat does; a long pause starts a new block with its own time.
+        if (index.row() == 0)
+            return false;
+        const auto &prev = m_t.segments[index.row() - 1];
+        return prev.source == s.source && s.start - prev.end < 20.0;
+    }
     default: return {};
     }
 }
@@ -105,6 +114,16 @@ public:
 
     int textWidth() const { return std::max(100, m_view->viewport()->width() - 2 * kPad - 8); }
 
+    // Where the clickable time is: at the start of a block's header, or at
+    // the right edge of a line inside a block.
+    static QRect timeRect(const QRect &rowRect, const QFontMetrics &hm, double start, bool continues)
+    {
+        const int w = hm.horizontalAdvance(formatTime(start, true)) + 4;
+        if (continues)
+            return QRect(rowRect.right() - kPad - 64, rowRect.top() + 3, 64, hm.height());
+        return QRect(rowRect.left() + kPad, rowRect.top() + 7, w, hm.height());
+    }
+
     QFont headerFont(const QFont &base) const
     {
         QFont f = base;
@@ -116,8 +135,12 @@ public:
     QSize sizeHint(const QStyleOptionViewItem &opt, const QModelIndex &idx) const override
     {
         const QFontMetrics fm(opt.font), hm(headerFont(opt.font));
-        const QRect br = fm.boundingRect(QRect(0, 0, textWidth(), 100000), Qt::TextWordWrap,
+        const bool continues = idx.data(TranscriptModel::ContinuesRole).toBool();
+        const QRect br = fm.boundingRect(QRect(0, 0, continues ? textWidth() - 70 : textWidth(), 100000),
+                                         Qt::TextWordWrap,
                                          idx.data(Qt::DisplayRole).toString());
+        if (idx.data(TranscriptModel::ContinuesRole).toBool())
+            return {m_view->viewport()->width(), br.height() + 10};
         return {m_view->viewport()->width(), hm.height() + br.height() + 22};
     }
 
@@ -138,28 +161,42 @@ public:
         }
         const QString source = idx.data(TranscriptModel::SourceRole).toString();
         const double start = idx.data(TranscriptModel::StartRole).toDouble();
+        const double conf = idx.data(TranscriptModel::ConfidenceRole).toDouble();
+        const bool continues = idx.data(TranscriptModel::ContinuesRole).toBool();
         const QFont hf = headerFont(opt.font);
         const QFontMetrics hm(hf);
         p->setFont(hf);
-        const QRect head(r.left() + kPad - 4, r.top() + 7, r.width(), hm.height());
-        const QString time = formatTime(start, true);
-        p->setPen(Theme::color(Token::Accent));
-        p->drawText(head, Qt::AlignLeft | Qt::AlignVCenter, time);
-        const int tw = hm.horizontalAdvance(time);
-        p->setPen(source == "microphone" ? Theme::color(Token::TrackMicrophone) : Theme::color(Token::Muted));
-        QString who = " · " + speakerName(source);
-        const double conf = idx.data(TranscriptModel::ConfidenceRole).toDouble();
-        if (idx.data(TranscriptModel::EditedRole).toBool())
-            who += " · " + QObject::tr("corrected");
-        else if (conf > 0 && conf < 0.45)
-            who += " · " + QObject::tr("uncertain");
-        p->drawText(head.adjusted(tw, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, who);
+        QRect head(r.left() + kPad - 4, r.top() + 7, r.width(), hm.height());
+        if (!continues) {
+            const QString time = formatTime(start, true);
+            p->setPen(Theme::color(Token::Accent));
+            p->drawText(head, Qt::AlignLeft | Qt::AlignVCenter, time);
+            const int tw = hm.horizontalAdvance(time);
+            p->setPen(source == "microphone" ? Theme::color(Token::TrackMicrophone) : Theme::color(Token::Muted));
+            QString who = " · " + speakerName(source);
+            if (idx.data(TranscriptModel::EditedRole).toBool())
+                who += " · " + QObject::tr("corrected");
+            else if (conf > 0 && conf < 0.45)
+                who += " · " + QObject::tr("uncertain");
+            p->drawText(head.adjusted(tw, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, who);
+        } else {
+            head = QRect(r.left(), r.top() - 2, r.width(), 0);
+            // The time of a line inside a block shows on hover, still clickable.
+            if (hover || current) {
+                p->setPen(Theme::color(Token::Muted));
+                QString t = formatTime(start, true);
+                if (idx.data(TranscriptModel::EditedRole).toBool())
+                    t = QObject::tr("corrected") + " · " + t;
+                p->drawText(timeRect(opt.rect, hm, start, true), Qt::AlignRight | Qt::AlignVCenter, t);
+            }
+        }
 
         p->setFont(opt.font);
         p->setPen(conf > 0 && conf < 0.45 && !idx.data(TranscriptModel::EditedRole).toBool()
                       ? Theme::color(Token::Muted)
                       : Theme::color(Token::Text));
-        const QRect body(r.left() + kPad - 4, head.bottom() + 4, textWidth(), r.bottom() - head.bottom() - 6);
+        const QRect body(r.left() + kPad - 4, head.bottom() + 4, continues ? textWidth() - 70 : textWidth(),
+                         r.bottom() - head.bottom() - 4);
         p->drawText(body, Qt::TextWordWrap, idx.data(Qt::DisplayRole).toString());
         p->restore();
     }
@@ -178,10 +215,11 @@ public:
     {
         model->setData(idx, static_cast<QPlainTextEdit *>(editor)->toPlainText(), Qt::EditRole);
     }
-    void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &opt, const QModelIndex &) const override
+    void updateEditorGeometry(QWidget *editor, const QStyleOptionViewItem &opt, const QModelIndex &idx) const override
     {
         const QFontMetrics hm(headerFont(opt.font));
-        editor->setGeometry(opt.rect.adjusted(kPad - 8, hm.height() + 8, -8, -2));
+        const int top = idx.data(TranscriptModel::ContinuesRole).toBool() ? 1 : hm.height() + 8;
+        editor->setGeometry(opt.rect.adjusted(kPad - 8, top, -8, -2));
     }
     bool eventFilter(QObject *obj, QEvent *ev) override
     {
@@ -204,9 +242,8 @@ public:
         if (ev->type() == QEvent::MouseButtonRelease) {
             auto *me = static_cast<QMouseEvent *>(ev);
             const QFontMetrics hm(headerFont(opt.font));
-            const QRect head(opt.rect.left() + kPad, opt.rect.top() + 7,
-                             hm.horizontalAdvance(formatTime(idx.data(TranscriptModel::StartRole).toDouble(), true)) + 4,
-                             hm.height());
+            const QRect head = timeRect(opt.rect, hm, idx.data(TranscriptModel::StartRole).toDouble(),
+                                        idx.data(TranscriptModel::ContinuesRole).toBool());
             if (head.contains(me->position().toPoint())) {
                 Q_EMIT timeClicked(idx.data(TranscriptModel::StartRole).toDouble());
                 return true;
@@ -242,7 +279,7 @@ TranscriptView::TranscriptView(QWidget *parent) : QWidget(parent)
     m_findCount = label({}, "Muted");
     bar->addWidget(m_findCount);
     bar->addStretch();
-    m_info = label(tr("Click a time to play · double-click to correct"), "Muted");
+    m_info = label({}, "Muted");
     m_info->setWordWrap(false);
     bar->addWidget(m_info);
     m_copy = new QPushButton(icon("copy"), tr("Copy"));
@@ -307,7 +344,7 @@ void TranscriptView::load(const QString &path, bool preliminary)
     m_list->setEditTriggers(preliminary ? QAbstractItemView::NoEditTriggers
                                         : QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
     m_info->setText(preliminary ? tr("Preliminary transcript from the live view · the full one is on its way")
-                                : tr("Click a time to play · double-click to correct"));
+                                : QString());
     Transcript t;
     t.load(path);
     m_model->setTranscript(t);

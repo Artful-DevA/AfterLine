@@ -58,6 +58,10 @@ public:
     // Returns how many meetings were queued.
     int processAll();
     void cancel(const QString &meetingId);
+    // Moves this meeting to the front. Work running for another meeting is
+    // stopped and put back in line right after it (a transcription resumes
+    // where it stopped).
+    void prioritize(const QString &meetingId);
     void cancelAsk(const QString &requestId);
     // The passages an Ask request was answered from (citations index into it).
     QJsonArray passagesOf(const QString &requestId) const;
@@ -136,6 +140,7 @@ private:
     bool m_recording = false;
     bool m_paused = false;
     bool m_cancelled = false;
+    QString m_requeueAfter;  // the running job goes back in line after this meeting
 };
 
 }  // namespace afterline

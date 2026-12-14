@@ -6,6 +6,11 @@ All notable changes to AfterLine are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- A calmer meeting page. Waiting and progress now show as one quiet line instead of a bright banner: "Notes are next, after “…” (46%)". A "Do this first" link pauses the other meeting and processes this one now; the paused work continues afterwards (a transcription resumes where it stopped).
+- Filler words take one short line ("11 filler words · Details"); the words and the explanation open on request.
+- The transcript groups lines that follow each other from the same speaker under one name and time, like a chat. The time of any line shows when you point at it and still plays from there. The "Click a time to play" hint became a tooltip.
+
 ### Fixed
 - Filler words: a speaker who ends sentence after sentence with "..., right?" (or "you know?", "yeah?", "okay?") is now caught in long recordings too. The habit is also recognised in any stretch of 40 sentences, not only across the whole meeting, so one person's habit inside a 4-hour event counts.
 

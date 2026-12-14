@@ -177,6 +177,7 @@ MeetingView::MeetingView(AppContext ctx, QWidget *parent) : QWidget(parent), m_c
     m_bannerReport = new QPushButton(tr("Report this"));
     m_bannerReport->setToolTip(tr("Tell the developer, with the error and recent logs"));
     connect(m_bannerReport, &QPushButton::clicked, this, [this] { reportProblem(this, m_ctx, false, m_meeting.lastError); });
+    bl->setSpacing(14);
     bl->addWidget(m_bannerReport);
     bl->addWidget(m_bannerAction);
     bl->addWidget(m_bannerCancel);
@@ -188,21 +189,22 @@ MeetingView::MeetingView(AppContext ctx, QWidget *parent) : QWidget(parent), m_c
     m_fillers->setAttribute(Qt::WA_StyledBackground);
     {
         auto *fv = new QVBoxLayout(m_fillers);
-        fv->setContentsMargins(14, 8, 8, 8);
-        fv->setSpacing(6);
+        fv->setContentsMargins(4, 0, 4, 0);
+        fv->setSpacing(4);
         auto *fh = new QHBoxLayout;
         fh->setSpacing(10);
         auto *fi = new QLabel;
-        fi->setPixmap(icon("waveform", Theme::color(Token::Accent)).pixmap(16, 16));
+        fi->setPixmap(icon("waveform", Theme::color(Token::Muted)).pixmap(14, 14));
         fh->addWidget(fi);
-        m_fillerSummary = label({});
+        m_fillerSummary = label({}, "Muted");
         m_fillerSummary->setTextFormat(Qt::RichText);
-        fh->addWidget(m_fillerSummary, 1);
+        fh->addWidget(m_fillerSummary);
         m_fillerToggle = new QPushButton(tr("Details"));
         m_fillerToggle->setObjectName("LinkButton");
         m_fillerToggle->setFlat(true);
         m_fillerToggle->setCursor(Qt::PointingHandCursor);
         fh->addWidget(m_fillerToggle);
+        fh->addStretch(1);
         fv->addLayout(fh);
         m_fillerDetails = label({});
         m_fillerDetails->setTextFormat(Qt::RichText);
@@ -574,26 +576,23 @@ void MeetingView::updateFillers()
     }
     const auto [you, others] = meetingFillers(t, m_ctx.settings->ownFillerWords());
     const QLocale loc;
-    auto side = [&](const QString &who, const FillerSummary &s) {
-        if (s.minutes < 0.2)
-            return QString();
-        QString out = QString("<b>%1</b> %2").arg(who.toHtmlEscaped(), loc.toString(s.total));
-        if (s.perMinute() > 0)
-            out += QString(" <span style='color:%1'>(%2 / min)</span>")
-                       .arg(Theme::hex(Token::Muted), loc.toString(s.perMinute(), 'f', 1));
-        return out;
-    };
-    QStringList parts;
     const bool hasMic = you.minutes >= 0.2;
-    if (hasMic)
-        parts << side(tr("You"), you);
-    if (others.minutes >= 0.2)
-        parts << side(hasMic ? tr("Others") : tr("Everyone"), others);
-    if (parts.isEmpty()) {
+    const bool hasOthers = others.minutes >= 0.2;
+    if (!hasMic && !hasOthers) {
         m_fillers->hide();
         return;
     }
-    m_fillerSummary->setText(tr("Filler words") + " &nbsp;·&nbsp; " + parts.join(" &nbsp;·&nbsp; "));
+    // One short line; the words themselves on request.
+    QString summary;
+    if (hasMic && hasOthers)
+        summary = tr("Filler words: you %1, others %2").arg(loc.toString(you.total), loc.toString(others.total));
+    else if (const int n = hasMic ? you.total : others.total; n == 1)
+        summary = tr("1 filler word");
+    else
+        summary = tr("%1 filler words").arg(loc.toString(n));
+    m_fillerSummary->setText(summary.toHtmlEscaped());
+    m_fillerDetails->hide();
+    m_fillerToggle->setText(tr("Details"));
     auto words = [&](const QString &who, const FillerSummary &s) {
         if (s.minutes < 0.2)
             return QString();
@@ -603,11 +602,16 @@ void MeetingView::updateFillers()
         return QString("<b>%1:</b> %2").arg(who.toHtmlEscaped(),
                                            w.isEmpty() ? tr("none") : w.join(" &nbsp;·&nbsp; "));
     };
+    auto rate = [&](const FillerSummary &s) {
+        return s.perMinute() > 0 ? QString(" <span style='color:%1'>(%2 / min)</span>")
+                                       .arg(Theme::hex(Token::Muted), loc.toString(s.perMinute(), 'f', 1))
+                                 : QString();
+    };
     QStringList detail;
     if (hasMic)
-        detail << words(tr("You"), you);
-    if (others.minutes >= 0.2)
-        detail << words(hasMic ? tr("Others") : tr("Everyone"), others);
+        detail << words(tr("You"), you) + rate(you);
+    if (hasOthers)
+        detail << words(hasMic ? tr("Others") : tr("Everyone"), others) + rate(others);
     m_fillerDetails->setText(detail.join("<br>") + "<br><span style='color:" + Theme::hex(Token::Muted) + "'>" +
                              tr("Counted only where they are padding (“it was, like, hard”), not where they mean "
                                 "something (“I like it”). Add your own in Settings.") +
@@ -700,6 +704,7 @@ void MeetingView::updateBanner()
     m_bannerProgress->hide();
     m_bannerAction->hide();
     QString text;
+    bool quiet = false;  // progress and waiting: calm; problems and next steps: highlighted
     const bool running = m_ctx.processing->busy() && m_ctx.processing->currentMeetingId() == m_meeting.id &&
                          m_ctx.processing->currentKind() != Processing::Kind::Organize;
     const bool queued = !running && m_ctx.processing->isQueuedOrRunning(m_meeting.id);
@@ -715,36 +720,35 @@ void MeetingView::updateBanner()
         m_bannerProgress->setValue(int(m_ctx.processing->currentProgress() * 1000));
         m_bannerProgress->show();
         m_bannerCancel->show();
+        quiet = true;
     } else if (queued) {
+        // Nothing to do here: a quiet line, not a call to action.
+        quiet = true;
+        const bool transcriptNext = m_meeting.transcriptState == "queued";
         if (m_ctx.recording->recording()) {
-            text = tr("Waiting: processing starts when the current recording ends.");
+            text = transcriptNext ? tr("Transcription starts when the recording ends.")
+                                  : tr("Notes start when the recording ends.");
         } else if (m_ctx.processing->busy()) {
-            // Say what is in the way, and let the person stop it.
             const QString otherId = m_ctx.processing->currentMeetingId();
             const MeetingInfo other = m_ctx.store->get(otherId);
             const QString title = other.isValid() ? other.title : tr("another meeting");
-            const int pct = int(m_ctx.processing->currentProgress() * 100);
-            switch (m_ctx.processing->currentKind()) {
-            case Processing::Kind::Transcript:
-                text = tr("Waiting: AfterLine is transcribing “%1” (%2%). One meeting is processed at a time.")
+            if (m_ctx.processing->currentKind() == Processing::Kind::Organize)
+                text = (transcriptNext ? tr("Transcription is next, after AfterLine files “%1” into a folder.")
+                                       : tr("Notes are next, after AfterLine files “%1” into a folder."))
+                           .arg(title);
+            else
+                text = (transcriptNext ? tr("Transcription is next, after “%1” (%2%).")
+                                       : tr("Notes are next, after “%1” (%2%)."))
                            .arg(title)
-                           .arg(pct);
-                break;
-            case Processing::Kind::Notes:
-                text = tr("Waiting: AfterLine is writing notes for “%1” (%2%). One meeting is processed at a time.")
-                           .arg(title)
-                           .arg(pct);
-                break;
-            default:
-                text = tr("Waiting: AfterLine is filing “%1” into a folder.").arg(title);
-                break;
-            }
-            m_bannerAction->setText(tr("Stop that and continue"));
+                           .arg(int(m_ctx.processing->currentProgress() * 100));
+            m_bannerAction->setText(tr("Do this first"));
+            m_bannerAction->setToolTip(tr("Pause “%1” and process this meeting now. The paused work continues "
+                                          "afterwards.").arg(title));
             m_bannerAction->show();
             connect(m_bannerAction, &QPushButton::clicked, this,
-                    [this, otherId] { m_ctx.processing->cancel(otherId); });
+                    [this] { m_ctx.processing->prioritize(m_meeting.id); });
         } else {
-            text = tr("Waiting for another meeting to finish processing.");
+            text = transcriptNext ? tr("Transcription is next.") : tr("Notes are next.");
         }
         m_bannerCancel->show();
     } else if (m_meeting.transcriptState == "failed" || m_meeting.notesState == "failed") {
@@ -773,6 +777,15 @@ void MeetingView::updateBanner()
         text = tr("This meeting has no audio. Nothing was captured, or the audio files were removed.");
     }
     m_bannerText->setText(text);
+    m_banner->setObjectName(quiet ? "QuietBanner" : "Banner");
+    m_bannerAction->setObjectName(quiet ? "LinkButton" : "Primary");
+    m_bannerCancel->setObjectName(quiet ? "LinkButton" : QString());
+    for (QWidget *w : {static_cast<QWidget *>(m_banner), static_cast<QWidget *>(m_bannerAction),
+                       static_cast<QWidget *>(m_bannerCancel)}) {
+        w->style()->unpolish(w);
+        w->style()->polish(w);
+    }
+    m_banner->layout()->setContentsMargins(quiet ? QMargins(14, 6, 12, 6) : QMargins(14, 10, 10, 10));
     m_banner->setVisible(!text.isEmpty());
 }
 

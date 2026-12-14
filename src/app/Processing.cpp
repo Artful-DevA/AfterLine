@@ -10,6 +10,7 @@
 
 #include <QDateTime>
 #include <algorithm>
+#include <utility>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -498,6 +499,25 @@ void Processing::onExit(int code, QProcess::ExitStatus status)
     proc->deleteLater();
     const Job job = m_current;
     const bool ok = status == QProcess::NormalExit && code == 0 && QFileInfo::exists(job.output);
+    const QString requeueAfter = std::exchange(m_requeueAfter, QString());
+    if (!ok && !requeueAfter.isEmpty() && !m_cancelled) {
+        // Stopped to let another meeting go first: back in line after it.
+        Job again = job;
+        if (again.kind == Kind::Transcript && !again.args.contains("--resume") &&
+            QFileInfo::exists(again.output + ".partial"))
+            again.args << "--resume";
+        int at = 0;
+        while (at < m_queue.size() && m_queue[at].meetingId == requeueAfter)
+            ++at;
+        if (again.kind == Kind::Organize)
+            m_queue.append(again);
+        else
+            m_queue.insert(at, again);
+        setState(job.meetingId, job.kind, again.kind == Kind::Organize ? QString() : QStringLiteral("queued"));
+        Q_EMIT queueChanged();
+        startNext();
+        return;
+    }
     QString error = m_error;
     if (!ok && error.isEmpty()) {
         if (m_cancelled)
@@ -589,6 +609,27 @@ void Processing::cancel(const QString &meetingId)
         });
     }
     Q_EMIT queueChanged();
+}
+
+void Processing::prioritize(const QString &meetingId)
+{
+    QList<Job> mine;
+    for (int i = m_queue.size() - 1; i >= 0; --i)
+        if (m_queue[i].meetingId == meetingId)
+            mine.prepend(m_queue.takeAt(i));
+    for (int i = mine.size() - 1; i >= 0; --i)
+        m_queue.prepend(mine[i]);
+    if (m_proc && m_current.meetingId != meetingId && m_current.kind != Kind::Ask && !mine.isEmpty()) {
+        m_requeueAfter = meetingId;
+        requestEngineStop(m_proc);
+        QPointer<QProcess> p = m_proc;
+        QTimer::singleShot(5000, this, [p] {
+            if (p)
+                p->kill();
+        });
+    }
+    Q_EMIT queueChanged();
+    startNext();
 }
 
 void Processing::cancelAsk(const QString &requestId)

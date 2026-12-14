@@ -16,7 +16,8 @@ namespace afterline::ui {
 class TranscriptModel : public QAbstractListModel {
     Q_OBJECT
 public:
-    enum Role { StartRole = Qt::UserRole + 1, SourceRole, ConfidenceRole, EditedRole, CurrentRole, MatchRole };
+    enum Role { StartRole = Qt::UserRole + 1, SourceRole, ConfidenceRole, EditedRole, CurrentRole, MatchRole,
+                ContinuesRole /* same speaker as the line before, soon after: no header */ };
     using QAbstractListModel::QAbstractListModel;
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
