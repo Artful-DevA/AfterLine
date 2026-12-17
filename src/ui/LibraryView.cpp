@@ -520,25 +520,19 @@ void LibraryView::reloadFilters()
     auto *hh = new QHBoxLayout(head);
     hh->setContentsMargins(10, 10, 0, 2);
     hh->addWidget(label(tr("FOLDERS"), "Eyebrow"), 1);
-    auto *organize = iconButton("sparkles", tr("Organize meetings into folders with AI"));
-    organize->setFixedSize(26, 26);
-    organize->setIconSize({16, 16});
-    connect(organize, &QPushButton::clicked, this, &LibraryView::organizeRequested);
-    hh->addWidget(organize);
-    auto *add = iconButton("plus", tr("New folder"));
+    auto *add = iconButton("plus", tr("New folder, or let AfterLine file your meetings"));
     add->setFixedSize(26, 26);
     add->setIconSize({16, 16});
-    connect(add, &QPushButton::clicked, this, [this] { newFolder(); });
+    connect(add, &QPushButton::clicked, this, [this, add] {
+        QMenu menu(this);
+        menu.addAction(icon("plus"), tr("New folder…"), this, [this] { newFolder(); });
+        menu.addAction(icon("sparkles"), tr("File my meetings into folders"), this, &LibraryView::organizeRequested);
+        menu.exec(add->mapToGlobal(QPoint(0, add->height() + 4)));
+    });
     hh->addWidget(add);
     m_navLayout->addWidget(head);
 
     const auto folders = m_ctx.store->folders();
-    if (folders.isEmpty()) {
-        auto *hint = label(tr("Create folders, then drag meetings onto them, or let AfterLine file them for you."),
-                           "Muted");
-        hint->setContentsMargins(10, 0, 6, 4);
-        m_navLayout->addWidget(hint);
-    }
     for (const auto &f : folders) {
         int n = 0;
         for (const auto &m : meetings)

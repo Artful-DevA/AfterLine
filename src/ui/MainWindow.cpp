@@ -149,6 +149,7 @@ MainWindow::MainWindow(AppContext ctx, QWidget *parent) : QMainWindow(parent), m
     hv->addWidget(t);
     auto *sub = label(tr("Record a meeting and AfterLine writes the transcript and notes, privately, on this computer."),
                       "Muted");
+    m_homeIntro = sub;
     sub->setAlignment(Qt::AlignCenter);
     hv->addWidget(sub);
     auto *start = new QPushButton(icon("record", Theme::color(Token::OnAccent)), tr("Start a recording"));
@@ -164,7 +165,10 @@ MainWindow::MainWindow(AppContext ctx, QWidget *parent) : QMainWindow(parent), m
     hint->setAlignment(Qt::AlignCenter);
     hv->addWidget(hint);
     hv->addSpacing(26);
-    auto *steps = new QHBoxLayout;
+    // The three tip cards explain the app before the first meeting; after that they are clutter.
+    m_homeSteps = new QWidget;
+    auto *steps = new QHBoxLayout(m_homeSteps);
+    steps->setContentsMargins(0, 0, 0, 0);
     steps->setSpacing(12);
     const QList<std::tuple<QString, QString, QString>> stepList = {
         {"record", tr("Record"), tr("Any app or the whole computer, with your microphone on its own track.")},
@@ -186,7 +190,7 @@ MainWindow::MainWindow(AppContext ctx, QWidget *parent) : QMainWindow(parent), m
         cv->addStretch();
         steps->addWidget(c, 1);
     }
-    hv->addLayout(steps);
+    hv->addWidget(m_homeSteps);
     // December and January: the year recap, one click away.
     hv->addSpacing(14);
     m_recapPromo = new QPushButton;
@@ -472,6 +476,9 @@ void MainWindow::updateRecapPromo()
             inYear += m.created.toLocalTime().date().year() == year;
         show = inYear >= 3;
     }
+    const bool fresh = m_ctx.store->list().isEmpty();
+    m_homeSteps->setVisible(fresh);
+    m_homeIntro->setVisible(fresh);
     m_recapPromoTitle->setText(tr("Your %1, written down").arg(year));
     m_recapPromo->setVisible(show);
 }

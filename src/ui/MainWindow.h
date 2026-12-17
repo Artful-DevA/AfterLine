@@ -57,6 +57,8 @@ private:
     QWidget *m_home;
     QPushButton *m_recapPromo = nullptr;
     QLabel *m_recapPromoTitle = nullptr;
+    QWidget *m_homeSteps = nullptr;
+    QLabel *m_homeIntro = nullptr;
     void updateRecapPromo();
     LibraryView *m_library;
     RecordView *m_record;

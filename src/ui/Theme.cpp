@@ -97,8 +97,8 @@ void Theme::apply(QApplication &app, const QString &mode)
     pal.setColor(QPalette::HighlightedText, color(Token::Text));
     pal.setColor(QPalette::Link, color(Token::Accent));
     pal.setColor(QPalette::LinkVisited, color(Token::Accent));
-    pal.setColor(QPalette::ToolTipBase, color(Token::Text));
-    pal.setColor(QPalette::ToolTipText, color(Token::Background));
+    pal.setColor(QPalette::ToolTipBase, color(Token::Surface));
+    pal.setColor(QPalette::ToolTipText, color(Token::Text));
     pal.setColor(QPalette::Mid, color(Token::Border));
     pal.setColor(QPalette::Midlight, color(Token::Border));
     pal.setColor(QPalette::Dark, color(Token::Border).darker(130));
@@ -113,7 +113,7 @@ QString Theme::styleSheet()
 {
     QString css = R"(
 QWidget { font-size: 10.5pt; }
-QToolTip { padding: 6px 9px; border: 0; border-radius: 6px; }
+QToolTip { padding: 6px 9px; background: @surface; color: @text; border: 1px solid @borderStrong; }
 #Sidebar { background: @surfaceAlt; border-right: 1px solid @border; }
 #Sidebar QListView { background: transparent; border: 0; outline: 0; }
 #BrandName { font-size: 15pt; font-weight: 700; }
@@ -130,8 +130,9 @@ QToolTip { padding: 6px 9px; border: 0; border-radius: 6px; }
 #ErrorText { color: @danger; }
 #Pill { background: @accentSoft; color: @accent; border-radius: 10px; padding: 2px 9px; font-size: 9pt; font-weight: 700; }
 #LivePill { background: @recordingSoft; color: @recording; border-radius: 10px; padding: 3px 10px; font-size: 9pt; font-weight: 700; }
+QAbstractItemView, QHeaderView::section { color: @text; }
 QLineEdit, QPlainTextEdit, QTextEdit, QComboBox, QSpinBox {
-  background: @surface; border: 1px solid @border; border-radius: 9px; padding: 0 10px; min-height: 34px;
+  background: @surface; color: @text; border: 1px solid @border; border-radius: 9px; padding: 0 10px; min-height: 34px;
   selection-background-color: @accentSoft; selection-color: @text; }
 QPlainTextEdit, QTextEdit { padding: 8px 10px; }
 #Search { padding: 7px 8px; min-height: 0; border-radius: 10px; }
@@ -143,7 +144,7 @@ QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: center r
 QComboBox::down-arrow { image: url(@chevron); width: 14px; height: 14px; }
 QComboBox::down-arrow:on { top: 1px; }
 QComboBox:disabled { color: @muted; background: @surfaceAlt; }
-QComboBox QAbstractItemView { background: @surface; border: 1px solid @border; border-radius: 10px; outline: 0; padding: 5px;
+QComboBox QAbstractItemView { background: @surface; color: @text; border: 1px solid @border; border-radius: 10px; outline: 0; padding: 5px;
   selection-background-color: @accentSoft; selection-color: @text; }
 QComboBox QAbstractItemView::item { min-height: 32px; padding: 0 8px; border-radius: 7px; }
 QComboBox QAbstractItemView::item:hover, QComboBox QAbstractItemView::item:selected { background: @accentSoft; color: @text; }
@@ -233,8 +234,9 @@ QProgressBar::chunk { background: @accent; border-radius: 3px; }
 QSlider::groove:horizontal { height: 4px; background: @border; border-radius: 2px; }
 QSlider::sub-page:horizontal { background: @accent; border-radius: 2px; }
 QSlider::handle:horizontal { background: @surface; border: 2px solid @accent; width: 12px; height: 12px; margin: -6px 0; border-radius: 8px; }
-QMenu { background: @surface; border: 1px solid @border; padding: 6px; border-radius: 10px; }
-QMenu::item { padding: 8px 24px 8px 12px; border-radius: 7px; }
+QMenu { background: @surface; color: @text; border: 1px solid @border; padding: 6px; border-radius: 10px; }
+QMenu::item { padding: 8px 24px 8px 12px; border-radius: 7px; color: @text; }
+QMenu::item:disabled { color: @muted; }
 QMenu::item:selected { background: @accentSoft; color: @text; }
 QMenu::separator { height: 1px; background: @border; margin: 5px 8px; }
 QTextBrowser { border: 0; background: @surface; }

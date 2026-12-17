@@ -628,15 +628,21 @@ void MeetingView::reload()
         return;
     m_title->setText(m_meeting.title);
     m_title->setCursorPosition(0);
-    QStringList meta{QLocale().toString(m_meeting.created, "dddd, d MMMM yyyy · HH:mm")};
+    // Short and quiet: the day, time and length. Where it was recorded from
+    // is in the tooltip; the full date only when it is not this year.
+    const QDateTime when = m_meeting.created.toLocalTime();
+    QStringList meta{QLocale().toString(when, when.date().year() == QDate::currentDate().year()
+                                                  ? QStringLiteral("ddd d MMM · HH:mm")
+                                                  : QStringLiteral("ddd d MMM yyyy · HH:mm"))};
     if (m_meeting.duration > 0)
         meta << formatDuration(m_meeting.duration);
-    if (!m_meeting.sourceLabel.isEmpty())
-        meta << m_meeting.sourceLabel + (m_meeting.microphoneLabel.isEmpty() ? QString() : tr(" + microphone"));
-    if (m_meeting.folder.isEmpty()) {
-        m_folderChip->setText(tr("No folder"));
-        m_folderChip->setIcon(icon("folder", Theme::color(Token::Muted)));
-    } else {
+    QString from = m_meeting.sourceLabel;
+    if (!m_meeting.microphoneLabel.isEmpty())
+        from += (from.isEmpty() ? QString() : tr(" + ")) + tr("your microphone");
+    m_meta->setToolTip(from.isEmpty() ? QString() : tr("Recorded from %1").arg(from));
+    // An empty "No folder" chip is noise; moving is in the ⋯ menu and by drag.
+    m_folderChip->setVisible(!m_meeting.folder.isEmpty());
+    if (!m_meeting.folder.isEmpty()) {
         const FolderInfo f = m_ctx.store->folder(m_meeting.folder);
         m_folderChip->setText(f.name);
         m_folderChip->setIcon(icon(f.icon, folderColor(f.color)));

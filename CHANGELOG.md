@@ -10,6 +10,7 @@ All notable changes to AfterLine are documented here. The format follows
 - Names and words (Settings → Transcription): list the people, companies and products you talk about, separated by commas. The speech recogniser gets them as a hint, the notes model is told the right spelling, and names one or two letters off ("Pria" for "Priya") or split in two ("North wind") are corrected in new transcripts and notes. Ordinary words are never changed into names.
 
 ### Changed
+- Less on every screen. The home screen drops its three tip cards once you have meetings. The sidebar has one + for folders (new folder, or let AfterLine file your meetings) and no hint text. A meeting shows its day, time and length on one short line, with no "No folder" chip and no model line above the notes. Settings fits in about two screens instead of five: explanations moved into tooltips, each model section shows the model in use (the others are one click away), and decoding, processor threads, your own filler words and model import moved under "Advanced".
 - A calmer meeting page. Waiting and progress now show as one quiet line instead of a bright banner: "Notes are next, after “…” (46%)". A "Do this first" link pauses the other meeting and processes this one now; the paused work continues afterwards (a transcription resumes where it stopped).
 - Notes are short first, whatever the length of the meeting: the gist, up to 5 essentials, 4 decisions, 5 next steps, the 3 main themes with their 2 most important points, and 2 open questions. "Show the full notes" opens everything, including every point in the order it was said. Copy copies what is on screen. This applies to notes already written too.
 - Notes are written faster: the notes engine now keeps the points that matter most in each part of the meeting (at most 12 instead of 24) and groups them into fewer, shorter themes, instead of keeping every detail.
@@ -17,6 +18,7 @@ All notable changes to AfterLine are documented here. The format follows
 - The transcript groups lines that follow each other from the same speaker under one name and time, like a chat. The time of any line shows when you point at it and still plays from there. The "Click a time to play" hint became a tooltip.
 
 ### Fixed
+- Dark mode: tooltips, menus and lists always use the app's colours, so a desktop theme can no longer draw black text on a dark background there.
 - Speakers instead of headphones: the call no longer shows up as your words in the live transcript. The live transcript now uses the same echo gate as the full transcript, which already kept the call out.
 - Filler words: a speaker who ends sentence after sentence with "..., right?" (or "you know?", "yeah?", "okay?") is now caught in long recordings too. The habit is also recognised in any stretch of 40 sentences, not only across the whole meeting, so one person's habit inside a 4-hour event counts.
 

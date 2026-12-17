@@ -113,7 +113,7 @@ void NotesView::load(const MeetingInfo &meeting, const QString &emptyMessage, co
 {
     m_meeting = meeting;
     m_markdown.clear();
-    QString info;
+    QString info, tip;
     QFile md(meeting.path("notes.md"));
     if (md.open(QIODevice::ReadOnly)) {
         m_markdown = QString::fromUtf8(md.readAll());
@@ -142,13 +142,16 @@ void NotesView::load(const MeetingInfo &meeting, const QString &emptyMessage, co
         const QJsonObject checks = n.data["checks"].toObject();
         const int removed = checks["unsupportedItemsRemoved"].toInt() + checks["ownersCleared"].toInt() +
                             checks["deadlinesCleared"].toInt();
+        // Only say something when there is something to say; which model wrote
+        // the notes is in the tooltip.
         const QString model = friendlyModelName(n.data["model"].toString());
-        info = (model.isEmpty() ? tr("Written on this computer.") : tr("Written on this computer by %1.").arg(model)) +
-               " " + tr("Every item links to the moment it was said; check anything important against the transcript.");
+        tip = (model.isEmpty() ? tr("Written on this computer.") : tr("Written on this computer by %1.").arg(model)) +
+              " " + tr("Every item links to the moment it was said; check anything important against the transcript.");
         if (removed > 0)
-            info += " " + tr("%n detail(s) the transcript did not support were left out.", nullptr, removed);
+            info = tr("%n detail(s) the transcript did not support were left out.", nullptr, removed);
     }
     m_info->setText(info);
+    m_info->setToolTip(tip);
     const bool has = !m_markdown.isEmpty();
     if (has) {
         m_view->document()->setDefaultStyleSheet(

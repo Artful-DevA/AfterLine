@@ -65,7 +65,7 @@ ModelRow::ModelRow(AppContext ctx, const ModelSpec &spec, QButtonGroup *group, Q
     name->setFont(f);
     v->addWidget(name);
     v->addWidget(label(spec.description, "Muted"));
-    v->addWidget(label(tr("%1 download · about %2 of memory while working · %3 licence · %4")
+    v->addWidget(label(tr("%1 download · %2 of memory · %3 · %4")
                            .arg(formatBytes(spec.bytes), formatBytes(qint64(spec.memoryMB) * 1000 * 1000),
                                 spec.license, spec.languages),
                        "Muted"));
@@ -140,6 +140,10 @@ QWidget *modelList(AppContext ctx, ModelKind kind, QWidget *parent)
     v->setContentsMargins(0, 0, 0, 0);
     auto *group = new QButtonGroup(w);
     const QString selected = kind == ModelKind::Speech ? ctx.settings->speechModel() : ctx.settings->notesModel();
+    bool anyInstalled = false;
+    for (const auto &spec : modelsOfKind(kind))
+        anyInstalled |= spec.installed();
+    QList<QWidget *> others;
     for (const auto &spec : modelsOfKind(kind)) {
         auto *row = new ModelRow(ctx, spec, group, w);
         row->radio()->setChecked(spec.id == selected);
@@ -151,7 +155,29 @@ QWidget *modelList(AppContext ctx, ModelKind kind, QWidget *parent)
             else
                 ctx.settings->setNotesModel(id);
         });
-        v->addWidget(row);
+        if (spec.id == selected || !anyInstalled)
+            v->addWidget(row);
+        else
+            others << row;
+    }
+    // Only the model in use is shown; the others wait behind a link.
+    if (!others.isEmpty()) {
+        auto *more = new QWidget(w);
+        auto *mv = new QVBoxLayout(more);
+        mv->setContentsMargins(0, 0, 0, 0);
+        for (auto *row : others)
+            mv->addWidget(row);
+        more->hide();
+        auto *link = new QPushButton(QObject::tr("Other models (%1)").arg(others.size()), w);
+        link->setObjectName("LinkButton");
+        link->setCursor(Qt::PointingHandCursor);
+        QObject::connect(link, &QPushButton::clicked, w, [more, link, n = others.size()] {
+            more->setVisible(!more->isVisible());
+            link->setText(more->isVisible() ? QObject::tr("Hide other models")
+                                            : QObject::tr("Other models (%1)").arg(n));
+        });
+        v->addWidget(link, 0, Qt::AlignLeft);
+        v->addWidget(more);
     }
     return w;
 }
@@ -208,6 +234,12 @@ SettingsView::SettingsView(AppContext ctx, QWidget *parent) : QWidget(parent), m
         return t;
     };
 
+    // Explanations live in tooltips: the page shows what you can change.
+    auto explain = [](QWidget *w, const QString &text) {
+        w->setToolTip(text);
+        w->setWhatsThis(text);
+    };
+
     // General
     section(tr("General"));
     auto *form = new QFormLayout;
@@ -223,43 +255,24 @@ SettingsView::SettingsView(AppContext ctx, QWidget *parent) : QWidget(parent), m
         Q_EMIT themeChanged();
     });
     v->addLayout(form);
+    explain(toggle(tr("Suggest recording when a call starts"), ctx.settings->suggestRecording(),
+                   &Settings::setSuggestRecording),
+            tr("When Zoom, Teams, Slack, Discord or a browser starts using your microphone, AfterLine asks whether "
+               "to record. It never records on its own."));
+    explain(toggle(tr("Stop recording when the call ends"), ctx.settings->autoStopWhenCallEnds(),
+                   &Settings::setAutoStopWhenCallEnds),
+            tr("When the meeting app stops using your microphone (you left the call) or is closed, AfterLine waits "
+               "30 seconds, then stops and saves. You can keep recording instead."));
     toggle(tr("Keep running in the system tray when the window is closed"), ctx.settings->closeToTray(),
            &Settings::setCloseToTray);
-    if (!UpdateChecker::managedElsewhere()) {
-        toggle(tr("Tell me when a new version is out"), ctx.settings->checkForUpdates(),
-               &Settings::setCheckForUpdates);
-        v->addWidget(label(tr("Once a day AfterLine asks GitHub for the latest version number. Nothing about you or "
-                              "your meetings is sent."),
-                           "Muted"));
-    }
-    toggle(tr("Stop recording when the call ends"), ctx.settings->autoStopWhenCallEnds(),
-           &Settings::setAutoStopWhenCallEnds);
-    v->addWidget(label(tr("When the meeting app stops using your microphone (you left the call) or is closed, "
-                          "AfterLine waits 30 seconds, then stops and saves. You can keep recording instead."),
-                       "Muted"));
-    toggle(tr("Suggest recording when a call starts"), ctx.settings->suggestRecording(),
-           &Settings::setSuggestRecording);
-    v->addWidget(label(tr("When Zoom, Teams, Slack, Discord or a browser starts using your microphone, AfterLine "
-                          "asks whether to record. It never records on its own."),
-                       "Muted"));
-
-    // Import
-    section(tr("Import recordings"),
-            tr("Recorded on your phone, or exported from a call? Import MP3, M4A, MP4, WAV and other audio or video "
-               "files, and AfterLine transcribes them and writes notes like any meeting. The original files are not "
-               "changed. You can also drag files onto the AfterLine window."));
-    auto *importButton = new QPushButton(icon("upload", Theme::color(Token::Text)), tr("Import recordings…"));
-    importButton->setCursor(Qt::PointingHandCursor);
-    importButton->setEnabled(canImportAudio());
-    if (!canImportAudio())
-        importButton->setToolTip(tr("This build of AfterLine was made without FFmpeg, so it cannot import files."));
-    connect(importButton, &QPushButton::clicked, this, &SettingsView::importRequested);
-    v->addWidget(importButton, 0, Qt::AlignLeft);
+    if (!UpdateChecker::managedElsewhere())
+        explain(toggle(tr("Tell me when a new version is out"), ctx.settings->checkForUpdates(),
+                       &Settings::setCheckForUpdates),
+                tr("Once a day AfterLine asks GitHub for the latest version number. Nothing about you or your "
+                   "meetings is sent."));
 
     // Transcription
-    section(tr("Transcription"),
-            tr("Speech recognition runs entirely on this computer. Models are downloaded once from Hugging Face "
-               "and checked against a known checksum; after that, no internet connection is needed."));
+    section(tr("Transcription"), tr("Runs on this computer. No internet needed once a model is downloaded."));
     auto *tf = new QFormLayout;
     tf->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     auto *lang = new QComboBox;
@@ -269,18 +282,12 @@ SettingsView::SettingsView(AppContext ctx, QWidget *parent) : QWidget(parent), m
     connect(lang, &QComboBox::currentIndexChanged, this,
             [this, lang] { m_ctx.settings->setLanguage(lang->currentData().toString()); });
     tf->addRow(tr("Meeting language"), lang);
-    auto *quality = new QComboBox;
-    quality->addItem(tr("Fast"), "fast");
-    quality->addItem(tr("Balanced"), "balanced");
-    quality->addItem(tr("Accurate (slower)"), "accurate");
-    quality->setCurrentIndex(std::max(0, quality->findData(ctx.settings->quality())));
-    connect(quality, &QComboBox::currentIndexChanged, this,
-            [this, quality] { m_ctx.settings->setQuality(quality->currentData().toString()); });
-    tf->addRow(tr("Decoding"), quality);
     // Names and terms spelled the person's way.
     auto *words = new QLineEdit(ctx.settings->vocabulary().join(", "));
-    words->setPlaceholderText(tr("For example: Priya, Northwind, Kubernetes"));
+    words->setPlaceholderText(tr("People, companies, products: Priya, Northwind…"));
     words->setClearButtonEnabled(true);
+    explain(words, tr("People, companies and products, separated by commas. New transcripts and notes spell them "
+                      "this way."));
     connect(words, &QLineEdit::editingFinished, this, [this, words] {
         QStringList list;
         for (const QString &w : words->text().split(QRegularExpression("[,;\\n]"), Qt::SkipEmptyParts))
@@ -290,68 +297,27 @@ SettingsView::SettingsView(AppContext ctx, QWidget *parent) : QWidget(parent), m
     });
     tf->addRow(tr("Names and words"), words);
     v->addLayout(tf);
-    v->addWidget(label(tr("Names and words: people, companies and products, separated by commas. New transcripts "
-                          "and notes spell them this way."),
-                       "Muted"));
-    toggle(tr("Show a live transcript while recording"), ctx.settings->liveTranscript(), &Settings::setLiveTranscript);
-    v->addWidget(label(tr("Written quickly as people speak, using a little of the processor. The careful transcript "
-                          "is still made from the whole recording when it ends."),
-                       "Muted"));
+    explain(toggle(tr("Show a live transcript while recording"), ctx.settings->liveTranscript(),
+                   &Settings::setLiveTranscript),
+            tr("Written quickly as people speak, using a little of the processor. The careful transcript is still "
+               "made from the whole recording when it ends."));
     toggle(tr("Transcribe automatically when a recording ends"), ctx.settings->autoTranscribe(),
            &Settings::setAutoTranscribe);
-    v->addSpacing(6);
+    v->addSpacing(4);
     v->addWidget(modelList(ctx, ModelKind::Speech));
 
     // Notes
-    section(tr("Notes"),
-            tr("Summaries, decisions and action items are written by a language model on this computer. Every "
-               "item is linked to the transcript, and details the transcript does not support are left out."));
+    section(tr("Notes"), tr("Written on this computer. Every item links to the moment it was said."));
     toggle(tr("Write notes automatically after transcription"), ctx.settings->autoNotes(), &Settings::setAutoNotes);
-    toggle(tr("File new meetings into folders automatically"), ctx.settings->autoOrganize(),
-           &Settings::setAutoOrganize);
-    v->addWidget(label(tr("After the notes, AfterLine puts the meeting in one of your folders when the match is "
-                          "clear (you can undo it), or suggests a new folder."),
-                       "Muted"));
+    explain(toggle(tr("File new meetings into folders automatically"), ctx.settings->autoOrganize(),
+                   &Settings::setAutoOrganize),
+            tr("After the notes, AfterLine puts the meeting in one of your folders when the match is clear (you "
+               "can undo it), or suggests a new folder."));
+    v->addSpacing(4);
     v->addWidget(modelList(ctx, ModelKind::Notes));
 
-    // Performance
-    section(tr("Performance"),
-            tr("Processing runs at low priority, and the full transcript and notes wait until a recording ends, "
-               "so your call keeps the computer's full attention."));
-    auto *pf = new QFormLayout;
-    pf->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    auto *threads = new QSpinBox;
-    threads->setRange(0, std::max(1, QThread::idealThreadCount()));
-    threads->setSpecialValueText(tr("Automatic"));
-    threads->setValue(ctx.settings->threads());
-    connect(threads, &QSpinBox::valueChanged, this, [this](int n) { m_ctx.settings->setThreads(n); });
-    pf->addRow(tr("Processor threads"), threads);
-    v->addLayout(pf);
-
-    // Offline models
-    section(tr("Computers without internet"),
-            tr("Download the model files on another computer (the links are on the AfterLine website), copy them "
-               "over, and import them here. AfterLine checks each file before using it."));
-    auto *import = new QPushButton(icon("file"), tr("Import a model file…"));
-    import->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-    auto *importStatus = label({}, "Muted");
-    connect(import, &QPushButton::clicked, this, [this, importStatus] {
-        const QString path = QFileDialog::getOpenFileName(this, tr("Import a model file"), {},
-                                                          tr("Model files (*.bin *.gguf)"));
-        if (path.isEmpty())
-            return;
-        importStatus->setText(tr("Checking the file…"));
-        m_ctx.models->importFile(path);
-    });
-    connect(ctx.models, &ModelManager::imported, this,
-            [importStatus](const QString &, bool, const QString &msg) { importStatus->setText(msg); });
-    v->addWidget(import);
-    v->addWidget(importStatus);
-
-    // Privacy
-    section(tr("Where recordings are saved"),
-            tr("Each meeting is a folder with its audio, transcript and notes, in plain files you can back up or "
-               "sync."));
+    // Your meetings: where they are, bringing more in, the year recap.
+    section(tr("Your meetings"), tr("Plain files on this computer. No account, no uploads, no telemetry."));
     qint64 used = 0;
     int meetingCount = 0;
     QDirIterator it(meetingsDir(), QDir::Files, QDirIterator::Subdirectories);
@@ -379,6 +345,9 @@ SettingsView::SettingsView(AppContext ctx, QWidget *parent) : QWidget(parent), m
                             .arg(formatBytes(used), formatBytes(QStorageInfo(meetingsDir()).bytesAvailable())),
                         "Muted"));
     pr->addLayout(pv, 1);
+    explain(pathRow, tr("Each meeting is a folder with its audio, transcript and notes, in plain files you can back "
+                        "up or sync. Recordings are not encrypted by AfterLine; use your system's disk encryption "
+                        "if this computer is shared or could be lost."));
     auto *open = new QPushButton(icon("folder"), tr("Open"));
     connect(open, &QPushButton::clicked, this, [] { QDesktopServices::openUrl(QUrl::fromLocalFile(meetingsDir())); });
     auto *change = new QPushButton(tr("Change…"));
@@ -386,18 +355,27 @@ SettingsView::SettingsView(AppContext ctx, QWidget *parent) : QWidget(parent), m
     pr->addWidget(open, 0, Qt::AlignTop);
     pr->addWidget(change, 0, Qt::AlignTop);
     v->addWidget(pathRow);
+    auto *mr = new QHBoxLayout;
+    mr->setSpacing(8);
+    auto *importButton = new QPushButton(icon("upload", Theme::color(Token::Text)), tr("Import recordings…"));
+    importButton->setCursor(Qt::PointingHandCursor);
+    importButton->setEnabled(canImportAudio());
+    explain(importButton, canImportAudio()
+                              ? tr("MP3, M4A, MP4, WAV and other audio or video files, transcribed and noted like "
+                                   "any meeting. The originals are not changed. You can also drag files onto the "
+                                   "window.")
+                              : tr("This build of AfterLine was made without FFmpeg, so it cannot import files."));
+    connect(importButton, &QPushButton::clicked, this, &SettingsView::importRequested);
+    auto *recap = new QPushButton(icon("sparkles", Theme::color(Token::Accent)), tr("Your year in meetings"));
+    recap->setCursor(Qt::PointingHandCursor);
+    connect(recap, &QPushButton::clicked, this, &SettingsView::recapRequested);
+    mr->addWidget(importButton);
+    mr->addWidget(recap);
+    mr->addStretch();
+    v->addLayout(mr);
 
-    section(tr("Privacy"));
-    v->addWidget(label(
-        tr("AfterLine has no account, sends no telemetry, and never uploads your meetings. The only network access "
-           "is downloading models when you ask for them and, if you leave it on, a daily check for a new version; you "
-           "can disconnect from the internet and everything else keeps working.")));
-    v->addWidget(label(tr("Recordings are not encrypted by AfterLine; use your system's disk encryption to protect "
-                          "them if this computer is shared or could be lost."),
-                       "Muted"));
-
-    section(tr("Help and feedback"),
-            tr("Found a bug or have an idea? AfterLine is made by one person, and every report helps."));
+    // Help
+    section(tr("Help and feedback"), tr("AfterLine is made by one person, and every report helps."));
     auto *fb = new QHBoxLayout;
     fb->setSpacing(8);
     auto *bug = new QPushButton(icon("alert", Theme::color(Token::Text)), tr("Report a problem"));
@@ -409,22 +387,46 @@ SettingsView::SettingsView(AppContext ctx, QWidget *parent) : QWidget(parent), m
     }
     fb->addStretch();
     v->addLayout(fb);
+    connect(bug, &QPushButton::clicked, this, [this] { reportProblem(this, m_ctx, false); });
+    connect(idea, &QPushButton::clicked, this, [this] { reportProblem(this, m_ctx, true); });
+    connect(logs, &QPushButton::clicked, this,
+            [] { QDesktopServices::openUrl(QUrl::fromLocalFile(logsDir())); });
 
-    section(tr("Your year in meetings"),
-            tr("Meetings, hours, talking versus listening, your filler words and the promises you kept, worked "
-               "out on this computer."));
-    auto *recap = new QPushButton(icon("sparkles", Theme::color(Token::Accent)), tr("Open your year recap"));
-    recap->setCursor(Qt::PointingHandCursor);
-    connect(recap, &QPushButton::clicked, this, &SettingsView::recapRequested);
-    v->addWidget(recap, 0, Qt::AlignLeft);
-    v->addSpacing(6);
-    v->addWidget(label(tr("Your own filler words"), "SectionTitle"));
-    v->addWidget(label(tr("Words or phrases you know you overuse, separated by commas. They count every time you "
-                          "say them. Built-in filler words only count when they are padding (“it was, like, "
-                          "hard”), not when they mean something (“I like it”)."),
-                       "Muted"));
+    // Advanced: closed until asked for.
+    auto *advLink = new QPushButton(tr("Show advanced settings"));
+    advLink->setObjectName("LinkButton");
+    advLink->setCursor(Qt::PointingHandCursor);
+    root->addWidget(advLink, 0, Qt::AlignLeft);
+    section(tr("Advanced"));
+    QWidget *advCard = v->parentWidget();
+    advCard->hide();
+    connect(advLink, &QPushButton::clicked, this, [advLink, advCard] {
+        advCard->setVisible(!advCard->isVisible());
+        advLink->setText(advCard->isVisible() ? tr("Hide advanced settings") : tr("Show advanced settings"));
+    });
+    auto *af = new QFormLayout;
+    af->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    auto *quality = new QComboBox;
+    quality->addItem(tr("Fast"), "fast");
+    quality->addItem(tr("Balanced"), "balanced");
+    quality->addItem(tr("Accurate (slower)"), "accurate");
+    quality->setCurrentIndex(std::max(0, quality->findData(ctx.settings->quality())));
+    connect(quality, &QComboBox::currentIndexChanged, this,
+            [this, quality] { m_ctx.settings->setQuality(quality->currentData().toString()); });
+    af->addRow(tr("Decoding"), quality);
+    auto *threads = new QSpinBox;
+    threads->setRange(0, std::max(1, QThread::idealThreadCount()));
+    threads->setSpecialValueText(tr("Automatic"));
+    threads->setValue(ctx.settings->threads());
+    explain(threads, tr("Processing runs at low priority, and the full transcript and notes wait until a recording "
+                        "ends, so your call keeps the computer's full attention."));
+    connect(threads, &QSpinBox::valueChanged, this, [this](int n) { m_ctx.settings->setThreads(n); });
+    af->addRow(tr("Processor threads"), threads);
     auto *own = new QLineEdit(ctx.settings->ownFillerWords().join(", "));
     own->setPlaceholderText(tr("e.g. bro, lowkey, at the end of the day"));
+    explain(own, tr("Words or phrases you know you overuse, separated by commas. They count every time you say "
+                    "them. Built-in filler words only count when they are padding (“it was, like, hard”), not when "
+                    "they mean something (“I like it”)."));
     connect(own, &QLineEdit::editingFinished, this, [this, own] {
         QStringList words;
         for (const QString &w : own->text().split(',', Qt::SkipEmptyParts))
@@ -433,11 +435,26 @@ SettingsView::SettingsView(AppContext ctx, QWidget *parent) : QWidget(parent), m
         m_ctx.settings->setOwnFillerWords(words);
         own->setText(words.join(", "));
     });
-    v->addWidget(own);
-    connect(bug, &QPushButton::clicked, this, [this] { reportProblem(this, m_ctx, false); });
-    connect(idea, &QPushButton::clicked, this, [this] { reportProblem(this, m_ctx, true); });
-    connect(logs, &QPushButton::clicked, this,
-            [] { QDesktopServices::openUrl(QUrl::fromLocalFile(logsDir())); });
+    af->addRow(tr("Your filler words"), own);
+    v->addLayout(af);
+    auto *import = new QPushButton(icon("file"), tr("Import a model file…"));
+    import->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    explain(import, tr("For computers without internet: download the model files on another computer (the links "
+                       "are on the AfterLine website), copy them over, and import them here. AfterLine checks each "
+                       "file before using it."));
+    auto *importStatus = label({}, "Muted");
+    connect(import, &QPushButton::clicked, this, [this, importStatus] {
+        const QString path = QFileDialog::getOpenFileName(this, tr("Import a model file"), {},
+                                                          tr("Model files (*.bin *.gguf)"));
+        if (path.isEmpty())
+            return;
+        importStatus->setText(tr("Checking the file…"));
+        m_ctx.models->importFile(path);
+    });
+    connect(ctx.models, &ModelManager::imported, this,
+            [importStatus](const QString &, bool, const QString &msg) { importStatus->setText(msg); });
+    v->addWidget(import);
+    v->addWidget(importStatus);
 
     section(tr("About"));
     v->addWidget(label(tr("AfterLine %1 · Private meeting notes.<br>Free during the beta. Source available under the PolyForm Noncommercial licence. Built with "
