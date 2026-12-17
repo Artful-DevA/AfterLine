@@ -8,6 +8,8 @@ All notable changes to AfterLine are documented here. The format follows
 
 ### Changed
 - A calmer meeting page. Waiting and progress now show as one quiet line instead of a bright banner: "Notes are next, after “…” (46%)". A "Do this first" link pauses the other meeting and processes this one now; the paused work continues afterwards (a transcription resumes where it stopped).
+- Notes are short first, whatever the length of the meeting: the gist, up to 5 essentials, 4 decisions, 5 next steps, the 3 main themes with their 2 most important points, and 2 open questions. "Show the full notes" opens everything, including every point in the order it was said. Copy copies what is on screen. This applies to notes already written too.
+- Notes are written faster: the notes engine now keeps the points that matter most in each part of the meeting (at most 12 instead of 24) and groups them into fewer, shorter themes, instead of keeping every detail.
 - Filler words take one short line ("11 filler words · Details"); the words and the explanation open on request.
 - The transcript groups lines that follow each other from the same speaker under one name and time, like a chat. The time of any line shows when you point at it and still plays from there. The "Click a time to play" hint became a tooltip.
 

@@ -29,6 +29,16 @@ MeetingNotes loadNotes(const QString &path);
 // leaves the last layer out (the app shows it on request).
 QString notesToMarkdown(const MeetingNotes &notes, bool links = true, const QSet<QString> &done = {},
                         bool details = true);
+// The notes as the app shows them first: short enough to read on one screen,
+// whatever the length of the meeting. The gist, the essentials, decisions and
+// next steps, and a few points per theme, each list capped. `hidden` (if
+// given) receives how many items were left out; the full set is in
+// detailedNotesMarkdown.
+QString briefNotesToMarkdown(const MeetingNotes &notes, bool links = true, const QSet<QString> &done = {},
+                             int *hidden = nullptr);
+// Every point, in the order it was said, with its time (and each part's
+// summary on long meetings), under a heading.
+QString detailedNotesMarkdown(const MeetingNotes &notes, bool links = true);
 // "Sales call", "Lecture", ... for a meeting_type; empty for unknown.
 QString meetingTypeName(const QString &type);
 // Number of detailed (timestamped) points.

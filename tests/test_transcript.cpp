@@ -262,6 +262,37 @@ private Q_SLOTS:
         QVERIFY(notesToMarkdown(n).contains("- Pilot with 10 dispatchers. [1:00]"));
     }
 
+    void briefNotesFitOneScreen()
+    {
+        // A long meeting: many themes, decisions and tasks.
+        auto items = [](const char *prefix, int n, const char *key = "text") {
+            QJsonArray a;
+            for (int i = 0; i < n; ++i)
+                a.append(QJsonObject{{key, QString("%1 %2").arg(prefix).arg(i)}, {"start", double(i)}});
+            return a;
+        };
+        QJsonArray themes;
+        for (int t = 0; t < 8; ++t)
+            themes.append(QJsonObject{{"heading", QString("Theme %1").arg(t)}, {"points", items("Point", 6)}});
+        themes.append(QJsonObject{{"heading", ""}, {"rest", true}, {"points", items("Rest", 10)}});
+        MeetingNotes n;
+        n.data = QJsonObject{{"gist", "A long day."}, {"essentials", items("Essential", 5)}, {"themes", themes},
+                             {"decisions", items("Decision", 10)}, {"action_items", items("Task", 12, "task")},
+                             {"open_questions", items("Question", 6)}, {"dates", items("Date", 3, "date")},
+                             {"key_points", items("Detail", 200)}};
+        int hidden = -1;
+        const QString md = briefNotesToMarkdown(n, true, {}, &hidden);
+        QCOMPARE(md.count("\n- "), 5 + 4 + 5 + 3 * 2 + 2);
+        QVERIFY(md.contains("Theme 2") && !md.contains("Theme 3"));
+        QVERIFY(!md.contains("Rest 0") && !md.contains("Detail 0") && !md.contains("Date 0"));
+        // Everything left out is counted: 6 decisions, 7 tasks, 4 questions,
+        // 3 dates, 3x4 theme points, 5 themes x 6 points, 10 rest.
+        QCOMPARE(hidden, 6 + 7 + 4 + 3 + 12 + 30 + 10);
+        // Short notes stay short.
+        n.data["decisions"] = items("Decision", 2);
+        QVERIFY(briefNotesToMarkdown(n).contains("Decision 1"));
+    }
+
     void keepsNumbersTheNotesMissed()
     {
         std::vector<notes::Line> lines;

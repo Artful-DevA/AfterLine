@@ -124,13 +124,20 @@ void NotesView::load(const MeetingInfo &meeting, const QString &emptyMessage, co
             m_detailsFor = meeting.id;
             m_showDetails = false;
         }
-        const bool layered = !n.data["themes"].toArray().isEmpty();
-        m_markdown = notesToMarkdown(n, true, loadDoneTasks(meeting.path("tasks.json")), !layered || m_showDetails);
-        if (layered) {
-            const int count = detailedPointCount(n);
-            m_markdown += m_showDetails ? "\n[" + tr("Hide detailed notes") + "](afterline:details)\n"
-                                        : "\n[" + (count == 1 ? tr("Show detailed notes: 1 timestamped point") : tr("Show detailed notes: %1 timestamped points, in order").arg(count)) +
-                                              " →](afterline:details)\n";
+        // Short first, whatever the length of the meeting; everything on
+        // request.
+        const QSet<QString> done = loadDoneTasks(meeting.path("tasks.json"));
+        int hidden = 0;
+        if (m_showDetails) {
+            m_markdown = notesToMarkdown(n, true, done, true) + "\n[" + tr("Show the short notes") +
+                         "](afterline:details)\n";
+        } else {
+            m_markdown = briefNotesToMarkdown(n, true, done, &hidden);
+            if (hidden > 0)
+                m_markdown += "\n[" + tr("Show the full notes (%1 more items)").arg(hidden) +
+                              " →](afterline:details)\n";
+            else if (detailedPointCount(n) > 0)
+                m_markdown += "\n[" + tr("Show every point, in order") + " →](afterline:details)\n";
         }
         const QJsonObject checks = n.data["checks"].toObject();
         const int removed = checks["unsupportedItemsRemoved"].toInt() + checks["ownersCleared"].toInt() +
@@ -253,9 +260,12 @@ void NotesView::toggleTask(int index)
 void NotesView::copy()
 {
     QString markdown = m_markdown;
-    if (!m_meeting.notesEdited() && QFile::exists(m_meeting.path("notes.json")))
-        markdown = notesToMarkdown(loadNotes(m_meeting.path("notes.json")), false,
-                                   loadDoneTasks(m_meeting.path("tasks.json")));
+    if (!m_meeting.notesEdited() && QFile::exists(m_meeting.path("notes.json"))) {
+        // What is on screen: the short notes, or the full ones if open.
+        const MeetingNotes n = loadNotes(m_meeting.path("notes.json"));
+        const QSet<QString> done = loadDoneTasks(m_meeting.path("tasks.json"));
+        markdown = m_showDetails ? notesToMarkdown(n, false, done, true) : briefNotesToMarkdown(n, false, done);
+    }
     const QString title = m_meeting.title.trimmed();
     if (!title.isEmpty() && !markdown.startsWith("# "))
         markdown = "# " + title + "\n\n" + markdown;
