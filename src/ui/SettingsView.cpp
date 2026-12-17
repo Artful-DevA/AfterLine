@@ -27,6 +27,7 @@
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QRegularExpression>
 #include <QLineEdit>
 #include <QProgressBar>
 #include <QPushButton>
@@ -276,8 +277,22 @@ SettingsView::SettingsView(AppContext ctx, QWidget *parent) : QWidget(parent), m
     connect(quality, &QComboBox::currentIndexChanged, this,
             [this, quality] { m_ctx.settings->setQuality(quality->currentData().toString()); });
     tf->addRow(tr("Decoding"), quality);
+    // Names and terms spelled the person's way.
+    auto *words = new QLineEdit(ctx.settings->vocabulary().join(", "));
+    words->setPlaceholderText(tr("For example: Priya, Northwind, Kubernetes"));
+    words->setClearButtonEnabled(true);
+    connect(words, &QLineEdit::editingFinished, this, [this, words] {
+        QStringList list;
+        for (const QString &w : words->text().split(QRegularExpression("[,;\\n]"), Qt::SkipEmptyParts))
+            if (!w.simplified().isEmpty() && !list.contains(w.simplified(), Qt::CaseInsensitive))
+                list << w.simplified();
+        m_ctx.settings->setVocabulary(list);
+    });
+    tf->addRow(tr("Names and words"), words);
     v->addLayout(tf);
-    v->addWidget(label(tr("Choosing the meeting language is more accurate than automatic detection."), "Muted"));
+    v->addWidget(label(tr("Names and words: people, companies and products, separated by commas. New transcripts "
+                          "and notes spell them this way."),
+                       "Muted"));
     toggle(tr("Show a live transcript while recording"), ctx.settings->liveTranscript(), &Settings::setLiveTranscript);
     v->addWidget(label(tr("Written quickly as people speak, using a little of the processor. The careful transcript "
                           "is still made from the whole recording when it ends."),

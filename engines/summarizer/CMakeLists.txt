@@ -19,5 +19,5 @@ FetchContent_MakeAvailable(llama)
 afterline_verify_commit(llama.cpp "${llama_SOURCE_DIR}" 3837bf0bc02ea5d08f8ee3585fc8c7784a81bce8)
 afterline_stage_libraries("${llama_SOURCE_DIR}")
 
-afterline_engine_executable(afterline-summarizer main.cpp Notes.cpp)
+afterline_engine_executable(afterline-summarizer main.cpp Notes.cpp ${AFTERLINE_SOURCE_DIR}/src/core/TextCleanup.cpp)
 target_link_libraries(afterline-summarizer PRIVATE llama ggml)

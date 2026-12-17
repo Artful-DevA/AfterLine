@@ -91,11 +91,19 @@ double quietBoundary(const QString &path, double end)
 }
 
 // Whisper's well-known inventions on silence or noise.
+// The names and terms the person listed, given to whisper as a hint. On
+// silence whisper sometimes reads the hint back; such lines are dropped.
+QString g_promptLine;
+
 bool isNoise(const QString &text, float noSpeechProb)
 {
     static const QRegularExpression bracketed(R"(^[\[\(\*♪].*[\]\)\*♪]$)");
     const QString t = text.trimmed();
     if (t.isEmpty() || bracketed.match(t).hasMatch())
+        return true;
+    if (!g_promptLine.isEmpty() && t.size() > 12 &&
+        (g_promptLine.contains(t, Qt::CaseInsensitive) || t.contains(g_promptLine, Qt::CaseInsensitive) ||
+         t.startsWith(QLatin1String("Names and terms"), Qt::CaseInsensitive)))
         return true;
     if (noSpeechProb > 0.75f && t.size() < 40)
         return true;
@@ -635,7 +643,7 @@ void usage()
 {
     std::fputs("usage: afterline-transcriber --model FILE --track SOURCE=FILE... --output FILE\n"
                "       [--vad FILE] [--language CODE|auto] [--threads N] [--quality fast|balanced|accurate]\n"
-               "       [--resume] [--gpu]\n"
+               "       [--resume] [--gpu] [--prompt \"Name, Term, ...\"]\n"
                "       afterline-transcriber --live --model FILE --track SOURCE=FILE... [options]\n", stderr);
 }
 
@@ -667,6 +675,7 @@ int main(int argc, char **argv)
         else if (a == "--language") language = next();
         else if (a == "--threads") threads = std::max(1, next().toInt());
         else if (a == "--quality") quality = next();
+        else if (a == "--prompt") g_promptLine = next().simplified();
         else if (a == "--resume") resume = true;
         else if (a == "--gpu") gpu = true;
         else if (a == "--live") live = true;
@@ -775,6 +784,14 @@ int main(int argc, char **argv)
         if (!vad)
             std::fputs("speech detection model could not be loaded; continuing without it\n", stderr);
     }
+    // Names and terms spelled the person's way: whisper takes the prompt as
+    // text that came before, so it prefers these spellings.
+    const QByteArray prompt = g_promptLine.isEmpty() ? QByteArray()
+                                                     : ("Names and terms: " + g_promptLine + ".").toUtf8();
+    if (!prompt.isEmpty()) {
+        params.initial_prompt = prompt.constData();
+        params.carry_initial_prompt = true;
+    }
     params.abort_callback = onAbort;
     params.abort_callback_user_data = nullptr;
     if (live) {
@@ -881,6 +898,11 @@ int main(int argc, char **argv)
     std::sort(segments.begin(), segments.end(), [](const Segment &a, const Segment &b) {
         return a.start < b.start || (a.start == b.start && a.source < b.source);
     });
+    if (!g_promptLine.isEmpty()) {
+        const QStringList names = g_promptLine.split(',', Qt::SkipEmptyParts);
+        for (auto &seg : segments)
+            seg.text = afterline::applySpellings(seg.text, names);
+    }
     const int echoes = removeEcho(segments);
     mergeFragments(segments);
     // Safety net: the recogniser occasionally repeats a sentence verbatim.

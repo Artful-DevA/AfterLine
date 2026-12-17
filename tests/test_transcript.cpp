@@ -262,6 +262,20 @@ private Q_SLOTS:
         QVERIFY(notesToMarkdown(n).contains("- Pilot with 10 dispatchers. [1:00]"));
     }
 
+    void spellsNamesTheirWay()
+    {
+        const QStringList names{"Priya", " Northwind", "Kubernetes", "Sam", "Dana"};
+        QCOMPARE(applySpellings("Pria will send it to North wind.", names), QString("Priya will send it to Northwind."));
+        QCOMPARE(applySpellings("We moved to Kubernetis and Kuberntes.", names),
+                 QString("We moved to Kubernetes and Kubernetes."));
+        // Ordinary words and lower-case words stay; short names are not guessed.
+        QCOMPARE(applySpellings("Data shows the price. Same here, pria.", names),
+                 QString("Data shows the price. Same here, pria."));
+        QCOMPARE(applySpellings("Dina said hi.", names), QString("Dana said hi."));
+        QCOMPARE(applySpellings("Priya is here.", names), QString("Priya is here."));
+        QCOMPARE(applySpellings("Pria", {}), QString("Pria"));
+    }
+
     void briefNotesFitOneScreen()
     {
         // A long meeting: many themes, decisions and tasks.

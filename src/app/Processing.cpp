@@ -157,6 +157,8 @@ bool Processing::transcribe(const QString &meetingId, QString *error)
         job.args << "--vad" << vad->path();
     const QString language = m.language.isEmpty() ? m_settings.language() : m.language;
     job.args << "--language" << language;
+    if (const QString words = m_settings.vocabularyLine(); !words.isEmpty())
+        job.args << "--prompt" << words;
     if (threads() > 0)
         job.args << "--threads" << QString::number(threads());
     if (m.hasComputerAudio())
@@ -206,6 +208,8 @@ bool Processing::writeNotes(const QString &meetingId, QString *error)
     job.args << "--model" << model->path() << "--transcript" << m.path("transcript.json") << "--output" << job.output;
     if (!m.titleIsAuto)
         job.args << "--title" << m.title;
+    if (const QString words = m_settings.vocabularyLine(); !words.isEmpty())
+        job.args << "--names" << words;
     if (threads() > 0)
         job.args << "--threads" << QString::number(threads());
     enqueue(job);

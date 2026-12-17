@@ -26,6 +26,21 @@ bool Settings::autoTranscribe() const { return m_s.value("processing/autoTranscr
 void Settings::setAutoTranscribe(bool on) { m_s.setValue("processing/autoTranscribe", on); }
 bool Settings::autoNotes() const { return m_s.value("processing/autoNotes", true).toBool(); }
 void Settings::setAutoNotes(bool on) { m_s.setValue("processing/autoNotes", on); }
+QStringList Settings::vocabulary() const { return m_s.value("processing/vocabulary").toStringList(); }
+void Settings::setVocabulary(const QStringList &words) { m_s.setValue("processing/vocabulary", words); }
+QString Settings::vocabularyLine() const
+{
+    QString line;
+    for (const QString &w : vocabulary()) {
+        const QString t = w.simplified();
+        if (t.isEmpty())
+            continue;
+        if (line.size() + t.size() + 2 > 500)  // about 150 tokens: whisper keeps at most ~220
+            break;
+        line += (line.isEmpty() ? QString() : QStringLiteral(", ")) + t;
+    }
+    return line;
+}
 QString Settings::quality() const { return m_s.value("processing/quality", "balanced").toString(); }
 void Settings::setQuality(const QString &q) { m_s.setValue("processing/quality", q); }
 int Settings::threads() const { return m_s.value("processing/threads", 0).toInt(); }

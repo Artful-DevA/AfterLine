@@ -61,6 +61,8 @@ void LiveTranscriber::start(const QString &meetingId)
     // time on an ordinary laptop.
     const int threads = std::min(2, std::max(1, QThread::idealThreadCount() - 1));
     args << "--threads" << QString::number(threads);
+    if (const QString words = m_settings.vocabularyLine(); !words.isEmpty())
+        args << "--prompt" << words;
     args << "--track" << "computer=" + m.path(audio::Recorder::kComputerFile);
     if (!m.microphoneLabel.isEmpty())
         args << "--track" << "microphone=" + m.path(audio::Recorder::kMicrophoneFile);

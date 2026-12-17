@@ -6,6 +6,9 @@ All notable changes to AfterLine are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Names and words (Settings → Transcription): list the people, companies and products you talk about, separated by commas. The speech recogniser gets them as a hint, the notes model is told the right spelling, and names one or two letters off ("Pria" for "Priya") or split in two ("North wind") are corrected in new transcripts and notes. Ordinary words are never changed into names.
+
 ### Changed
 - A calmer meeting page. Waiting and progress now show as one quiet line instead of a bright banner: "Notes are next, after “…” (46%)". A "Do this first" link pauses the other meeting and processes this one now; the paused work continues afterwards (a transcription resumes where it stopped).
 - Notes are short first, whatever the length of the meeting: the gist, up to 5 essentials, 4 decisions, 5 next steps, the 3 main themes with their 2 most important points, and 2 open questions. "Show the full notes" opens everything, including every point in the order it was said. Copy copies what is on screen. This applies to notes already written too.

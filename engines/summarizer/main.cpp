@@ -13,6 +13,7 @@
 // are checked against the transcript and merged, and a final short pass
 // writes the title and overall summary from the section summaries.
 #include "Notes.h"
+#include "core/TextCleanup.h"
 #include "Protocol.h"
 
 #include <ggml-backend.h>
@@ -196,7 +197,7 @@ private:
 
 void usage()
 {
-    std::fputs("usage: afterline-summarizer --model FILE --transcript FILE --output FILE [--title T]\n"
+    std::fputs("usage: afterline-summarizer --model FILE --transcript FILE --output FILE [--title T] [--names \"A, B\"]\n"
                "       afterline-summarizer --model FILE --ask QUESTION --passages FILE --output FILE\n"
                "       afterline-summarizer --model FILE --classify NOTES --folders FILE [--title T] --output FILE\n"
                "       [--threads N] [--ctx TOKENS] [--language CODE]\n", stderr);
@@ -275,6 +276,7 @@ int main(int argc, char **argv)
     lowerPriority();
 
     QString modelPath, transcriptPath, output, title, question, passagesPath, language, classifyNotes, foldersPath;
+    QString names;  // names and terms spelled the person's way
     int threads = defaultThreads(), ctx = 8192;
     const QStringList args = app.arguments();
     for (int i = 1; i < args.size(); ++i) {
@@ -290,6 +292,7 @@ int main(int argc, char **argv)
         else if (a == "--transcript") transcriptPath = next();
         else if (a == "--output") output = next();
         else if (a == "--title") title = next();
+        else if (a == "--names") names = next().simplified();
         else if (a == "--ask") question = next();
         else if (a == "--passages") passagesPath = next();
         else if (a == "--classify") classifyNotes = next();
@@ -327,12 +330,22 @@ int main(int argc, char **argv)
         return runClassify(model, classifyNotes, foldersPath, title, output);
 
     const QJsonObject transcript = readJson(transcriptPath);
-    const std::vector<notes::Line> lines = notes::loadTranscript(transcript);
+    std::vector<notes::Line> lines = notes::loadTranscript(transcript);
+    // Names spelled the person's way before the model reads them.
+    const QStringList nameList = names.split(',', Qt::SkipEmptyParts);
+    for (auto &l : lines)
+        l.text = afterline::applySpellings(l.text, nameList);
     if (language.isEmpty())
         language = transcript["language"].toString("en");
     if (lines.empty())
         fail("The transcript is empty, so there is nothing to write notes about.");
 
+    // Speech recognition misspells names it has not heard before; the
+    // person's list gives the right spelling.
+    const QString spelling =
+        names.isEmpty() ? QString()
+                        : "\n- Correct spellings of names and terms: " + names +
+                              ". When the transcript has something that sounds like one of these, write it this way.";
     // Room for the instructions and the answer; the rest is transcript.
     const int budget = model.contextSize() - 2600;
     const auto sections = notes::chunk(lines, [&](const QString &t) { return model.countTokens(t); }, budget);
@@ -345,7 +358,7 @@ int main(int argc, char **argv)
         const QString stage = parts > 1 ? QString("Writing notes (part %1 of %2)").arg(i + 1).arg(parts)
                                         : QStringLiteral("Writing notes");
         const QJsonObject raw = model.generate(
-            notes::extractionSystemPrompt(language), notes::extractionUserPrompt(title, i + 1, parts, sections[size_t(i)]),
+            notes::extractionSystemPrompt(language) + spelling, notes::extractionUserPrompt(title, i + 1, parts, sections[size_t(i)]),
             notes::extractionGrammar(), 1800, [&](double f) { progress((i + f) / steps, stage); }, &error);
         if (g_abort) {
             emitEvent({{"type", "cancelled"}});
@@ -375,7 +388,7 @@ int main(int argc, char **argv)
     // from the facts above (so every point keeps its citations).
     QHash<QString, QJsonObject> refs;
     const QString synthPrompt = notes::synthesisUserPrompt(title, merged, &refs);
-    const QString synthSystem = notes::synthesisSystemPrompt(language);
+    const QString synthSystem = notes::synthesisSystemPrompt(language) + spelling;
     const int promptTokens = model.countTokens(synthSystem + synthPrompt) + 64;
     const int room = model.contextSize() - promptTokens;
     QJsonObject synthesis;
@@ -406,7 +419,7 @@ int main(int argc, char **argv)
     } else {
         // The previous, simpler overview: a title and a few sentences.
         const QJsonObject overview = model.generate(
-            notes::overviewSystemPrompt(language), notes::overviewUserPrompt(title, summaries, points),
+            notes::overviewSystemPrompt(language) + spelling, notes::overviewUserPrompt(title, summaries, points),
             notes::overviewGrammar(), 400, [&](double f) { progress((parts + f) / steps, "Summarising"); }, &error);
         if (g_abort) {
             emitEvent({{"type", "cancelled"}});
@@ -445,6 +458,30 @@ int main(int argc, char **argv)
                                    {"ownersCleared", stats.ownersCleared}, {"notFollowUps", stats.notFollowUps},
                                    {"deadlinesCleared", stats.datesCleared},
                                    {"synthesised", synthesised}, {"pointsNotThemed", synthesis["uncited_points"].toInt()}};
+    // And in what the model wrote.
+    if (!nameList.isEmpty()) {
+        std::function<QJsonValue(const QJsonValue &)> fix = [&](const QJsonValue &v) -> QJsonValue {
+            if (v.isString())
+                return afterline::applySpellings(v.toString(), nameList);
+            if (v.isArray()) {
+                QJsonArray a;
+                for (const auto x : v.toArray())
+                    a.append(fix(x));
+                return a;
+            }
+            if (v.isObject()) {
+                QJsonObject o = v.toObject();
+                for (auto it = o.begin(); it != o.end(); ++it)
+                    it.value() = fix(it.value());
+                return o;
+            }
+            return v;
+        };
+        for (const char *key : {"gist", "summary", "title", "who", "essentials", "themes", "key_points", "decisions",
+                                "action_items", "open_questions", "dates", "parts"})
+            if (merged.contains(key))
+                merged[key] = fix(merged[key]);
+    }
     if (!writeJsonFile(output, merged, &error))
         fail("Could not save the notes: " + error);
     emitEvent({{"type", "done"}});

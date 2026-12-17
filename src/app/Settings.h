@@ -22,6 +22,13 @@ public:
     void setAutoTranscribe(bool on);
     bool autoNotes() const;
     void setAutoNotes(bool on);
+    // Names and terms the speech recogniser should spell the way the person
+    // does ("Priya", "Kubernetes"): a hint to the recogniser and the notes.
+    QStringList vocabulary() const;
+    void setVocabulary(const QStringList &words);
+    // The list as one line for the engines ("Priya, Kubernetes"), kept short
+    // enough for the recogniser's prompt.
+    QString vocabularyLine() const;
     QString quality() const;  // fast | balanced | accurate
     void setQuality(const QString &q);
     int threads() const;      // 0 = automatic
