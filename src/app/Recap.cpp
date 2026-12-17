@@ -45,8 +45,10 @@ QList<QPair<QString, int>> countFillers(const QString &text, const QStringList &
         auto add = [&k](const char *name, const char *re, bool always = false) {
             k.append({name, QRegularExpression(re, QRegularExpression::CaseInsensitiveOption), always});
         };
-        add("um", R"(\b(um+|umm+|erm+)\b)", true);
-        add("uh", R"(\b(uh+|uhm+)\b)", true);
+        add("um", R"(\b(um+|umm+|erm+|ehm+)\b)", true);
+        add("uh", R"(\b(uh+|uhm+|er+)\b)", true);
+        // "Ah"/"eh" are also reactions ("Ah, I see"): only padding by position.
+        add("ah", R"(\b(ah+|eh+)\b)");
         add("like", R"(\blike\b)");
         add("you know", R"(\byou know\b)");
         add("I mean", R"(\bI mean\b)");
@@ -72,11 +74,29 @@ QList<QPair<QString, int>> countFillers(const QString &text, const QStringList &
         const QString sentence = text.mid(from, stop - from);
         from = stop;
 
+        // "Uh-huh", "mm-hmm", "uh-uh": a yes or a no, not hesitation. Their
+        // "uh"/"um" never counts.
+        static const QRegularExpression answer(
+            R"(\b(uh[-\s]*huh|uh[-\s]*uh|nuh[-\s]*uh|um+[-\s]*hm+|um+[-\s]*hum|m+[-\s]*hm+|hm+[-\s]*m+|uh[-\s]*hm+)\b)",
+            QRegularExpression::CaseInsensitiveOption);
+        QList<QPair<int, int>> answers;
+        for (auto it = answer.globalMatch(sentence); it.hasNext();) {
+            const auto m = it.next();
+            answers.append({int(m.capturedStart()), int(m.capturedEnd())});
+        }
+        auto inAnswer = [&answers](int start) {
+            for (const auto &a : answers)
+                if (start >= a.first && start < a.second)
+                    return true;
+            return false;
+        };
         QList<Hit> hits;
         for (const auto &k : kinds) {
             auto it = k.re.globalMatch(sentence);
             while (it.hasNext()) {
                 const auto m = it.next();
+                if (k.always && inAnswer(int(m.capturedStart())))
+                    continue;
                 if (k.name == "you know" && knowNotFiller.match(sentence.left(int(m.capturedStart()))).hasMatch())
                     continue;  // "do you know", "as you know", "if you know"
                 hits.append({int(m.capturedStart()), int(m.capturedEnd()), k.name, k.always, false});
@@ -110,6 +130,15 @@ QList<QPair<QString, int>> countFillers(const QString &text, const QStringList &
             const bool atStart = pre.trimmed().isEmpty();
             const bool commaBefore = pre.trimmed().endsWith(',');
             const bool commaAfter = post.startsWith(',') || post.trimmed().startsWith(',');
+            // "Like" before an amount is an estimate ("it took, like, five
+            // minutes"), not padding.
+            static const QRegularExpression amount(
+                R"(^[\s,]*(\d|a few\b|a couple\b|an? (hour|minute|second|day|week|month|year|dozen|hundred|thousand)\b|half\b|(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|a hundred|hundreds|thousands)\b))",
+                QRegularExpression::CaseInsensitiveOption);
+            if (h.name == "like" && amount.match(post).hasMatch()) {
+                counts_ = false;
+                continue;
+            }
             // Set off by commas in the middle of a sentence.
             if (!counts_ && !atStart && commaBefore && commaAfter)
                 counts_ = true;

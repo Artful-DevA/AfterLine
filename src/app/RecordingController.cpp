@@ -358,6 +358,9 @@ bool RecordingController::start(const SourceOption &computer, const SourceOption
     m_autoStopPending = false;
     m_callAppsInRecording.clear();
     m_callGoneFor.invalidate();
+    m_quietFor.invalidate();
+    m_heardSound = false;
+    m_autoStopForSilence = false;
     m_sourceSeenRunning = false;
     m_sourceAppKey = computer.kind == CaptureStream::Kind::Application ? computer.target : QString();
     m_sourceAppLabel = computer.label;
@@ -472,31 +475,47 @@ void RecordingController::checkCallEnded()
         sourceClosed = m_sourceSeenRunning && !running;
     }
     const bool ended = sourceClosed || (!m_callAppsInRecording.isEmpty() && !inCall);
-    if (!ended) {
+    // Nothing heard on either track for a long time also means the meeting is
+    // over: some call apps keep the microphone after you leave, and some calls
+    // are not recognised at all. Longer while a call app still holds the
+    // microphone, so a quiet break in a long meeting is not cut off.
+    const qint64 quietNeeded = inCall ? 10 * 60 * 1000 : 5 * 60 * 1000;
+    const bool silent = m_heardSound && m_quietFor.isValid() && m_quietFor.elapsed() >= quietNeeded;
+    if (!ended && !silent) {
         m_callGoneFor.invalidate();
         if (m_autoStopPending) {
             m_autoStopPending = false;
-            event("auto-stop-cancelled", tr("The call continued; recording goes on"));
+            event("auto-stop-cancelled", m_autoStopForSilence ? tr("Sound again; recording goes on")
+                                                              : tr("The call continued; recording goes on"));
             Q_EMIT autoStopCancelled();
         }
         return;
     }
-    if (!m_callGoneFor.isValid())
+    if (ended && !m_callGoneFor.isValid())
         m_callGoneFor.start();
     // A few seconds' grace: apps briefly reopen the microphone.
-    if (!m_autoStopPending && m_callGoneFor.elapsed() >= 5000) {
+    const bool callGone = ended && m_callGoneFor.isValid() && m_callGoneFor.elapsed() >= 5000;
+    if (!m_autoStopPending && (callGone || silent)) {
         m_autoStopPending = true;
-        m_autoStopLabel = sourceClosed ? m_sourceAppLabel
-                                       : (m_callAppsInRecording.isEmpty() ? m_sourceAppLabel
-                                                                          : m_callAppsInRecording.begin().value());
+        m_autoStopForSilence = !callGone;
         m_autoStopCountdown.start();
-        event("call-ended", sourceClosed ? tr("%1 was closed").arg(m_autoStopLabel)
-                                         : tr("The call in %1 ended").arg(m_autoStopLabel));
-        Q_EMIT autoStopPending(m_autoStopLabel, 30);
+        if (m_autoStopForSilence) {
+            m_autoStopLabel.clear();
+            event("call-ended", tr("Nothing heard for %n minute(s)", nullptr, int(quietNeeded / 60000)));
+            Q_EMIT autoStopPending({}, 60);
+        } else {
+            m_autoStopLabel = sourceClosed ? m_sourceAppLabel
+                                           : (m_callAppsInRecording.isEmpty() ? m_sourceAppLabel
+                                                                              : m_callAppsInRecording.begin().value());
+            event("call-ended", sourceClosed ? tr("%1 was closed").arg(m_autoStopLabel)
+                                             : tr("The call in %1 ended").arg(m_autoStopLabel));
+            Q_EMIT autoStopPending(m_autoStopLabel, 30);
+        }
     }
-    if (m_autoStopPending && m_autoStopCountdown.elapsed() >= 30000) {
+    if (m_autoStopPending && m_autoStopCountdown.elapsed() >= (m_autoStopForSilence ? 60000 : 30000)) {
         m_autoStopPending = false;
-        event("auto-stopped", tr("Stopped automatically after the call ended"));
+        event("auto-stopped", m_autoStopForSilence ? tr("Stopped automatically after a long silence")
+                                                   : tr("Stopped automatically after the call ended"));
         const QString label = m_autoStopLabel;
         const QString id = stop();
         Q_EMIT autoStopped(label, id);
@@ -612,6 +631,20 @@ void RecordingController::poll()
     if (!m_recorder)
         return;
     const auto st = m_recorder->status();
+    // Silence on both tracks (a peak under about -40 dB on the call and -30 dB
+    // on the microphone, which always hears a little of the room).
+    if (st.state == audio::RecorderStatus::Recording) {
+        const bool micQuiet = !st.microphone.enabled || st.microphone.muted || st.microphone.level < 0.03f;
+        const bool quiet = st.computer.level < 0.01f && micQuiet;
+        if (!quiet) {
+            m_heardSound = true;
+            m_quietFor.invalidate();
+        } else if (!m_quietFor.isValid()) {
+            m_quietFor.start();
+        }
+    } else {
+        m_quietFor.invalidate();
+    }
     if (++m_pollCount % 5 == 0)  // once a second
         checkCallEnded();
     if (!m_recorder)

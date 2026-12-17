@@ -739,9 +739,12 @@ void RecordView::tick()
 {
     if (m_autoStop && m_autoStop->isVisible()) {
         const int left = std::max(0, m_autoStopSeconds - int(m_autoStopSince.elapsed() / 1000));
-        m_autoStopText->setText(tr("<b>The call in %1 seems to have ended.</b><br>AfterLine will stop and save the "
-                                   "recording in %2 s.")
-                                    .arg(m_autoStopApp.toHtmlEscaped()).arg(left));
+        m_autoStopText->setText(
+            m_autoStopApp.isEmpty()
+                ? tr("<b>Nothing has been heard for a while.</b><br>AfterLine will stop and save the recording in "
+                     "%1 s.").arg(left)
+                : tr("<b>The call in %1 seems to have ended.</b><br>AfterLine will stop and save the recording in "
+                     "%2 s.").arg(m_autoStopApp.toHtmlEscaped()).arg(left));
     }
     if (!m_ctx.recording->recording()) {
         m_previewMeter->setLevel(m_ctx.recording->microphonePreviewLevel());

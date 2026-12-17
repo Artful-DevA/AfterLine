@@ -261,8 +261,9 @@ SettingsView::SettingsView(AppContext ctx, QWidget *parent) : QWidget(parent), m
                "to record. It never records on its own."));
     explain(toggle(tr("Stop recording when the call ends"), ctx.settings->autoStopWhenCallEnds(),
                    &Settings::setAutoStopWhenCallEnds),
-            tr("When the meeting app stops using your microphone (you left the call) or is closed, AfterLine waits "
-               "30 seconds, then stops and saves. You can keep recording instead."));
+            tr("When the meeting app stops using your microphone (you left the call) or is closed, or when "
+               "nothing has been heard for 5 minutes (10 while a call app still has your microphone), AfterLine "
+               "counts down, then stops and saves. You can keep recording instead."));
     toggle(tr("Keep running in the system tray when the window is closed"), ctx.settings->closeToTray(),
            &Settings::setCloseToTray);
     if (!UpdateChecker::managedElsewhere())

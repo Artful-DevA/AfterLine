@@ -159,14 +159,18 @@ int Application::run(bool startHidden)
     connect(m_ctx.recording, &RecordingController::autoStopPending, this, [this](const QString &app, int seconds) {
         // The window may be hidden or behind the call: say it on the desktop.
         if (!m_window || !m_window->isActiveWindow())
-            notify(tr("Call ended"),
-                   tr("The call in %1 seems to have ended. AfterLine will stop the recording in %2 seconds; open "
-                      "AfterLine to keep recording.").arg(app).arg(seconds),
+            notify(app.isEmpty() ? tr("Nothing heard for a while") : tr("Call ended"),
+                   app.isEmpty() ? tr("AfterLine will stop the recording in %1 seconds; open AfterLine to keep "
+                                      "recording.").arg(seconds)
+                                 : tr("The call in %1 seems to have ended. AfterLine will stop the recording in %2 "
+                                      "seconds; open AfterLine to keep recording.").arg(app).arg(seconds),
                    {});
     });
     connect(m_ctx.recording, &RecordingController::autoStopped, this, [this](const QString &app, const QString &id) {
         notify(tr("Recording saved"),
-               tr("The call in %1 ended, so AfterLine stopped and saved the recording.").arg(app), id);
+               app.isEmpty() ? tr("Nothing was heard for a while, so AfterLine stopped and saved the recording.")
+                             : tr("The call in %1 ended, so AfterLine stopped and saved the recording.").arg(app),
+               id);
     });
     connect(m_ctx.recording, &RecordingController::microphoneChanged, this, [this] { updateTray(); });
     // Optional (off by default): offer to record when a call starts. Only a

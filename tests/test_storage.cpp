@@ -241,6 +241,23 @@ private Q_SLOTS:
         QCOMPARE(count("It's kind of like a car."), 0);
         QCOMPARE(count("Well, the project went well."), 0);
         QCOMPARE(count("That's the plan, right?"), 0);
+        // Answers that sound like fillers mean yes or no.
+        QCOMPARE(count("Uh-huh."), 0);
+        QCOMPARE(count("Uh huh, that works."), 0);
+        QCOMPARE(count("Mm-hmm. Mhm. Mmhmm."), 0);
+        QCOMPARE(count("Um-hmm, sounds good."), 0);
+        QCOMPARE(count("Uh-uh, not this week."), 0);
+        QCOMPARE(count("It was hard, you know what I mean?"), 0);
+        QCOMPARE(count("Uh-huh. Uh, I think so."), 1);
+        QCOMPARE(count("Nuh-uh."), 0);
+        // "Like" as an estimate or a quote means something.
+        QCOMPARE(count("It took, like, five minutes."), 0);
+        QCOMPARE(count("There were, like, 20 people."), 0);
+        QCOMPARE(count("She was like, no way."), 0);
+        // "Ah" is a reaction at the start, padding in the middle.
+        QCOMPARE(count("Ah, I see."), 0);
+        QCOMPARE(count("We sent the, ah, report."), 1);
+        QCOMPARE(count("Er, maybe Tuesday."), 1);
         // Padding is.
         QCOMPARE(count("It was, like, really difficult."), 1);
         QCOMPARE(count("It was, you know, complicated."), 1);

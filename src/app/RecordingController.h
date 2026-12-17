@@ -121,6 +121,10 @@ private:
     QString m_sourceAppKey, m_sourceAppLabel;       // when recording one application
     bool m_sourceSeenRunning = false;
     QElapsedTimer m_callGoneFor, m_autoStopCountdown;
+    // Silence on both tracks: a second sign that the meeting is over.
+    QElapsedTimer m_quietFor;
+    bool m_heardSound = false;      // silence only counts after something was heard
+    bool m_autoStopForSilence = false;
     int m_pollCount = 0;
 };
 
