@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Builds AfterLine for macOS (Apple silicon, macOS 14.2+) from Homebrew
-# packages and lays out a self-contained, ad-hoc signed app in a DMG:
+# Builds AfterLine for macOS (Apple silicon) from Homebrew packages, which
+# run on the macOS version they were built on and later, so the app does too.
+# It lays out a self-contained, ad-hoc signed app in a DMG:
 #   dist/AfterLine.app (Qt frameworks and libraries in Contents/Frameworks,
 #   the engines in Contents/MacOS/engines/{transcriber,summarizer})
 #   dist/AfterLine-<version>-mac.dmg
@@ -15,7 +16,8 @@ version=$(sed -n 's/^project(AfterLine VERSION \([0-9.]*\).*/\1/p' CMakeLists.tx
 qt=$(brew --prefix qt)
 
 cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$dist" \
-  -DCMAKE_PREFIX_PATH="$qt" ${AFTERLINE_EXTRA_CMAKE:-}
+  -DCMAKE_PREFIX_PATH="$qt" -DCMAKE_OSX_DEPLOYMENT_TARGET="$(sw_vers -productVersion | cut -d. -f1).0" \
+  ${AFTERLINE_EXTRA_CMAKE:-}
 cmake --build "$build"
 if [ "${SKIP_TESTS:-0}" != 1 ]; then
   (cd "$build" && QT_QPA_PLATFORM=offscreen ctest --output-on-failure)
