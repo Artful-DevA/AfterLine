@@ -11,6 +11,9 @@
 #ifdef _WIN32
 #include <io.h>
 #define AFTERLINE_DATASYNC(f) ::_commit(_fileno(f))
+#elif defined(__APPLE__)
+#include <unistd.h>
+#define AFTERLINE_DATASYNC(f) ::fsync(fileno(f))
 #else
 #include <unistd.h>
 #define AFTERLINE_DATASYNC(f) ::fdatasync(fileno(f))

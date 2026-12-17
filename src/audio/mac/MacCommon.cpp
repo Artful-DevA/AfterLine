@@ -2,6 +2,7 @@
 #include "audio/mac/MacCommon.h"
 
 #include <libproc.h>
+#include <sys/param.h>
 #include <unistd.h>
 
 #include <algorithm>

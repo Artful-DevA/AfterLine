@@ -18,7 +18,7 @@ qt=$(brew --prefix qt)
 cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$dist" \
   -DCMAKE_PREFIX_PATH="$qt" -DCMAKE_OSX_DEPLOYMENT_TARGET="$(sw_vers -productVersion | cut -d. -f1).0" \
   ${AFTERLINE_EXTRA_CMAKE:-}
-cmake --build "$build"
+cmake --build "$build" -- -k 0  # every error at once
 if [ "${SKIP_TESTS:-0}" != 1 ]; then
   (cd "$build" && QT_QPA_PLATFORM=offscreen ctest --output-on-failure)
 fi
