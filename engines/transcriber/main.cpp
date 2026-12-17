@@ -144,7 +144,7 @@ std::vector<float> frameLevels(const QString &path)
     return out;
 }
 
-std::vector<bool> echoMask(const std::vector<float> &mic, const std::vector<float> &computer)
+std::vector<bool> echoMask(const std::vector<float> &mic, const std::vector<float> &computer, bool report = true)
 {
     const size_t n = std::min(mic.size(), computer.size());
     std::vector<bool> mask(mic.size(), false);
@@ -185,7 +185,8 @@ std::vector<bool> echoMask(const std::vector<float> &mic, const std::vector<floa
     // low percentile of mic/call is the echo's level.
     std::nth_element(ratios.begin(), ratios.begin() + long(ratios.size() * 3 / 10), ratios.end());
     const float echoGain = ratios[ratios.size() * 3 / 10];
-    std::fprintf(stderr, "echo gate: delay %zu00 ms, echo gain %.3f (correlation %.2f)\n", lag, echoGain, bestCorr);
+    if (report)
+        std::fprintf(stderr, "echo gate: delay %zu00 ms, echo gain %.3f (correlation %.2f)\n", lag, echoGain, bestCorr);
     if (echoGain < 0.02f)
         return mask;  // headphones: there is no echo to remove
     std::vector<bool> echo(n, false);
@@ -216,7 +217,9 @@ std::vector<bool> echoMask(const std::vector<float> &mic, const std::vector<floa
             mask[k] = mostlyEcho || echo[k];
         j = end;
     }
-    std::fprintf(stderr, "echo gate: %ld of %zu frames muted\n", long(std::count(mask.begin(), mask.end(), true)), mask.size());
+    if (report)
+        std::fprintf(stderr, "echo gate: %ld of %zu frames muted\n", long(std::count(mask.begin(), mask.end(), true)),
+                     mask.size());
     return mask;
 }
 
@@ -427,7 +430,21 @@ struct LiveTrack {
     Track track;
     double done = 0;  // seconds already transcribed (or known to be silent)
     std::vector<Segment> recent;
+    std::vector<float> levels;  // 100 ms loudness, from the start: for the echo gate
 };
+
+// Extends a track's loudness record to what has been written so far.
+void updateLevels(LiveTrack &lt, double available)
+{
+    const double from = double(lt.levels.size()) / 10.0;
+    const double frames = std::floor((available - from) * 10.0);
+    if (frames < 1)
+        return;
+    std::string err;
+    const auto pcm = afterline::decodeOggOpus(lt.track.path.toStdString(), kRate, &err, from, frames / 10.0);
+    for (size_t i = 0; i + kFrame <= pcm.size(); i += kFrame)
+        lt.levels.push_back(float(rmsOf(pcm, i, i + kFrame)));
+}
 
 // Removes from a microphone line the sentences that were the call heard
 // through the speakers. The two tracks are recognised separately, so the
@@ -467,7 +484,7 @@ int runLive(whisper_context *ctx, whisper_vad_context *vad, whisper_full_params 
 {
     std::vector<LiveTrack> live;
     for (const auto &t : tracks)
-        live.push_back({t, 0, {}});
+        live.push_back({t, 0, {}, {}});
     std::map<QString, int> votes;
     double lastRunSeconds = 0;  // how long the previous recognition took
     QElapsedTimer previewClock;
@@ -507,6 +524,15 @@ int runLive(whisper_context *ctx, whisper_vad_context *vad, whisper_full_params 
             else if (lt.track.source == "microphone")
                 micTrack = &lt;
         }
+        // Loudness of both tracks so far: what the speakers played tells
+        // which moments of the microphone are only the call leaking in.
+        if (computerTrack && micTrack)
+            for (LiveTrack *t : {computerTrack, micTrack}) {
+                std::string err;
+                const auto info = afterline::probeOggOpus(t->track.path.toStdString(), &err);
+                if (info.valid)
+                    updateLevels(*t, info.seconds());
+            }
         for (auto &lt : live) {
             if (g_abort)
                 break;
@@ -521,6 +547,10 @@ int runLive(whisper_context *ctx, whisper_vad_context *vad, whisper_full_params 
                                                 available - lt.done);
             if (pcm.empty())
                 continue;
+            // As for the full transcript: the microphone is muted (for
+            // recognition only) where it only hears the speakers.
+            if (&lt == micTrack && computerTrack)
+                applyMask(pcm, echoMask(micTrack->levels, computerTrack->levels, false), lt.done);
             const double bufferSeconds = double(pcm.size()) / kRate;
             if (rmsOf(pcm, 0, pcm.size()) < 2e-4) {
                 // Silence: nothing to transcribe, keep a little overlap.

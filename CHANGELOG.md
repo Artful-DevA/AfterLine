@@ -17,6 +17,7 @@ All notable changes to AfterLine are documented here. The format follows
 - The transcript groups lines that follow each other from the same speaker under one name and time, like a chat. The time of any line shows when you point at it and still plays from there. The "Click a time to play" hint became a tooltip.
 
 ### Fixed
+- Speakers instead of headphones: the call no longer shows up as your words in the live transcript. The live transcript now uses the same echo gate as the full transcript, which already kept the call out.
 - Filler words: a speaker who ends sentence after sentence with "..., right?" (or "you know?", "yeah?", "okay?") is now caught in long recordings too. The habit is also recognised in any stretch of 40 sentences, not only across the whole meeting, so one person's habit inside a 4-hour event counts.
 
 ## [0.2.6] - 2026-12-14
