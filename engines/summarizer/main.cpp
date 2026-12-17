@@ -52,7 +52,11 @@ public:
     bool load(const QString &path, int ctx, int threads, QString *error)
     {
         llama_model_params mp = llama_model_default_params();
+#ifdef __APPLE__
+        mp.n_gpu_layers = 999;  // Metal: Apple silicon shares memory with the GPU
+#else
         mp.n_gpu_layers = 0;
+#endif
         m_model = llama_model_load_from_file(path.toLocal8Bit().constData(), mp);
         if (!m_model) {
             *error = "The notes model could not be loaded. It may be damaged: remove it in Settings → AI "

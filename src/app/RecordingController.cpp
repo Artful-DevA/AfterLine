@@ -16,6 +16,8 @@
 
 #ifdef Q_OS_WIN
 #include "audio/win/WasapiCommon.h"
+#elif defined(Q_OS_MACOS)
+#include "audio/mac/MacCommon.h"
 #endif
 
 namespace afterline {
@@ -34,6 +36,9 @@ qint64 bootMinusMonotonicMs()
     ULONGLONG unbiased = 0;
     QueryUnbiasedInterruptTime(&unbiased);
     return qint64(GetTickCount64()) - qint64(unbiased / 10000);
+#elif defined(Q_OS_MACOS)
+    // CLOCK_MONOTONIC counts time asleep on macOS; CLOCK_UPTIME_RAW does not.
+    return qint64((clock_gettime_nsec_np(CLOCK_MONOTONIC) - clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1000000);
 #else
     timespec boot{}, mono{};
     clock_gettime(CLOCK_BOOTTIME, &boot);
@@ -77,6 +82,42 @@ QSet<QString> runningProcesses()
     QSet<QString> names;
     for (const auto &p : audio::win::processes())
         names.insert(QString::fromStdString(p.exe));
+    return names;
+}
+#elif defined(Q_OS_MACOS)
+// Applications by their bundle name ("Google Chrome.app" -> "Google Chrome").
+const KnownApp kKnownApps[] = {
+    {"Google Chrome", "bin:google chrome", "Google Chrome", "google-chrome"},
+    {"Safari", "bin:safari", "Safari", "safari"},
+    {"Firefox", "bin:firefox", "Firefox", "firefox"},
+    {"Microsoft Edge", "bin:microsoft edge", "Microsoft Edge", "microsoft-edge"},
+    {"Brave Browser", "bin:brave browser", "Brave", "brave-browser"},
+    {"Arc", "bin:arc", "Arc", "arc"},
+    {"zoom.us", "bin:zoom.us", "Zoom", "Zoom"},
+    {"Microsoft Teams", "bin:microsoft teams", "Microsoft Teams", "teams"},
+    {"Slack", "bin:slack", "Slack", "slack"},
+    {"Discord", "bin:discord", "Discord", "discord"},
+    {"FaceTime", "bin:facetime", "FaceTime", "facetime"},
+    {"Webex", "bin:webex", "Webex", "webex"},
+    {"Signal", "bin:signal", "Signal", "signal-desktop"},
+};
+
+bool isCallApp(const QString &key)
+{
+    static const QStringList callApps = {"zoom", "teams", "slack", "discord", "skype", "webex", "signal",
+                                         "telegram", "element", "facetime", "whatsapp", "firefox", "chrome",
+                                         "safari", "microsoft edge", "brave", "arc", "vivaldi", "opera"};
+    for (const auto &a : callApps)
+        if (key.contains(a, Qt::CaseInsensitive))
+            return true;
+    return false;
+}
+
+QSet<QString> runningProcesses()
+{
+    QSet<QString> names;
+    for (const auto &p : audio::mac::processes())
+        names.insert(QString::fromStdString(p.app));
     return names;
 }
 #else
@@ -136,6 +177,8 @@ RecordingController::RecordingController(MeetingStore &store, QObject *parent) :
                 if (disconnected) {
 #ifdef Q_OS_WIN
                     m_audioError = tr("The Windows audio service stopped.");
+#elif defined(Q_OS_MACOS)
+                    m_audioError = tr("macOS audio stopped responding.");
 #else
                     m_audioError = tr("The PipeWire audio service stopped.");
 #endif
@@ -192,6 +235,9 @@ void RecordingController::checkAudioSetup()
 #ifdef Q_OS_WIN
     const bool pulseaudio = false;
     const QString none = tr("Windows reports no speakers or microphones.");
+#elif defined(Q_OS_MACOS)
+    const bool pulseaudio = false;
+    const QString none = tr("macOS reports no speakers or microphones.");
 #else
     const bool pulseaudio = runningProcesses().contains("pulseaudio");
     const QString none = tr("PipeWire is running but reports no speakers or microphones.");

@@ -8,6 +8,11 @@
 #include <QFileInfo>
 #include <QLocale>
 
+#ifdef __APPLE__
+#include <mach/mach.h>
+#include <sys/sysctl.h>
+#endif
+
 namespace afterline {
 
 namespace {
@@ -108,8 +113,29 @@ QVector<ModelSpec> modelsOfKind(ModelKind kind)
     return out;
 }
 
+#ifdef __APPLE__
+qint64 totalMemoryBytes()
+{
+    uint64_t bytes = 0;
+    size_t size = sizeof bytes;
+    return sysctlbyname("hw.memsize", &bytes, &size, nullptr, 0) == 0 ? qint64(bytes) : 0;
+}
+qint64 availableMemoryBytes()
+{
+    // Free, inactive and purgeable pages are what macOS hands out on demand.
+    vm_statistics64_data_t vm{};
+    mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+    if (host_statistics64(mach_host_self(), HOST_VM_INFO64, reinterpret_cast<host_info64_t>(&vm), &count) !=
+        KERN_SUCCESS)
+        return 0;
+    vm_size_t page = 0;
+    host_page_size(mach_host_self(), &page);
+    return qint64(vm.free_count + vm.inactive_count + vm.purgeable_count) * qint64(page);
+}
+#else
 qint64 totalMemoryBytes() { return meminfo("MemTotal:"); }
 qint64 availableMemoryBytes() { return meminfo("MemAvailable:"); }
+#endif
 
 QString recommendedModel(ModelKind kind)
 {

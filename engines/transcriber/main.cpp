@@ -778,6 +778,9 @@ int main(int argc, char **argv)
     ggml_backend_load_all_from_path(executableDir().toLocal8Bit().constData());
     progress(0, "Loading the speech recognition model");
     whisper_context_params cparams = whisper_context_default_params();
+#ifdef __APPLE__
+    gpu = true;  // Metal on every Mac AfterLine runs on
+#endif
     cparams.use_gpu = gpu;
     whisper_context *ctx = whisper_init_from_file_with_params(modelPath.toLocal8Bit().constData(), cparams);
     if (!ctx)

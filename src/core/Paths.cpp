@@ -38,10 +38,15 @@ QString dataDir()
     const QString env = qEnvironmentVariable("AFTERLINE_DATA_DIR");
     if (!env.isEmpty())
         return ensure(env);
+#ifdef __APPLE__
+    // Where Mac apps keep their data.
+    return ensure(QDir::homePath() + "/Library/Application Support/AfterLine");
+#else
     QString base = qEnvironmentVariable("XDG_DATA_HOME");
     if (base.isEmpty())
         base = QDir::homePath() + "/.local/share";
     return ensure(base + "/AfterLine");
+#endif
 }
 
 QString defaultMeetingsDir() { return dataDir() + "/meetings"; }

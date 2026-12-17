@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleExecutable</key>
+	<string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.Artful-DevA.AfterLine</string>
+	<key>CFBundleName</key>
+	<string>AfterLine</string>
+	<key>CFBundleDisplayName</key>
+	<string>AfterLine</string>
+	<key>CFBundleIconFile</key>
+	<string>AfterLine</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>${MACOSX_BUNDLE_SHORT_VERSION_STRING}</string>
+	<key>CFBundleVersion</key>
+	<string>${MACOSX_BUNDLE_BUNDLE_VERSION}</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.2</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.productivity</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>AfterLine records your voice in meetings on its own track, so the transcript can tell your words from everyone else's. Nothing leaves this Mac.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>AfterLine records the sound of your call (the other people in the meeting) to write the transcript and notes. Nothing leaves this Mac.</string>
+</dict>
+</plist>

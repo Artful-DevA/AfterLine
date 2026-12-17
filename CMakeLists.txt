@@ -1,5 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
 project(AfterLine VERSION 0.2.6 LANGUAGES C CXX)
+if(APPLE)
+  # The Mac audio code uses Core Audio taps (macOS 14.2+) from Objective-C++.
+  enable_language(OBJCXX)
+  if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET 14.2 CACHE STRING "Oldest macOS AfterLine runs on" FORCE)
+  endif()
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -19,7 +26,7 @@ find_package(Threads REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(OPUS REQUIRED IMPORTED_TARGET opus)
 pkg_check_modules(OGG REQUIRED IMPORTED_TARGET ogg)
-if(NOT WIN32)
+if(NOT WIN32 AND NOT APPLE)
   pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
 endif()
 pkg_check_modules(SQLITE REQUIRED IMPORTED_TARGET sqlite3)
@@ -29,10 +36,16 @@ find_package(Qt6 6.2 REQUIRED COMPONENTS Core)
 #   <prefix>/<libdir>/afterline/{transcriber,summarizer}/
 # The app finds them relative to its own executable, so the same layout works
 # from /usr, /usr/local and inside the AppImage.
-set(AFTERLINE_ENGINE_RELDIR "${CMAKE_INSTALL_LIBDIR}/afterline")
-file(RELATIVE_PATH AFTERLINE_BIN_TO_ENGINES
-     "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}"
-     "${CMAKE_INSTALL_PREFIX}/${AFTERLINE_ENGINE_RELDIR}")
+if(APPLE)
+  # Inside the app bundle, next to the main executable.
+  set(AFTERLINE_ENGINE_RELDIR "AfterLine.app/Contents/MacOS/engines")
+  set(AFTERLINE_BIN_TO_ENGINES "engines")
+else()
+  set(AFTERLINE_ENGINE_RELDIR "${CMAKE_INSTALL_LIBDIR}/afterline")
+  file(RELATIVE_PATH AFTERLINE_BIN_TO_ENGINES
+       "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}"
+       "${CMAKE_INSTALL_PREFIX}/${AFTERLINE_ENGINE_RELDIR}")
+endif()
 
 set(AFTERLINE_WARNINGS -Wall -Wextra -Wno-unused-parameter)
 
@@ -66,7 +79,8 @@ add_library(afterline_core STATIC
   src/app/MeetingSplit.cpp
   src/app/AudioImport.cpp
 )
-# Audio: PipeWire on Linux, WASAPI on Windows, behind the same classes.
+# Audio: PipeWire on Linux, WASAPI on Windows, Core Audio on macOS, behind
+# the same classes.
 if(WIN32)
   target_sources(afterline_core PRIVATE
     src/audio/win/WasapiCommon.cpp
@@ -75,6 +89,15 @@ if(WIN32)
     src/audio/win/WasapiPlayer.cpp)
   target_compile_definitions(afterline_core PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
   set(AFTERLINE_AUDIO_LIBS ole32 uuid mmdevapi ksuser)
+elseif(APPLE)
+  target_sources(afterline_core PRIVATE
+    src/audio/mac/MacCommon.cpp
+    src/audio/mac/MacGraph.cpp
+    src/audio/mac/MacCapture.mm
+    src/audio/mac/MacPlayer.cpp)
+  set_source_files_properties(src/audio/mac/MacCapture.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  set(AFTERLINE_AUDIO_LIBS "-framework CoreAudio" "-framework AudioToolbox" "-framework AVFoundation"
+    "-framework Foundation" "-framework CoreFoundation")
 else()
   target_sources(afterline_core PRIVATE
     src/audio/PipeWireGraph.cpp
@@ -82,8 +105,9 @@ else()
     src/audio/Player.cpp)
   set(AFTERLINE_AUDIO_LIBS PkgConfig::PIPEWIRE)
 endif()
-# Importing recordings (MP3, M4A, MP4, ...): Media Foundation on Windows; on
-# Linux the ffmpeg program, run as a separate process (never linked).
+# Importing recordings (MP3, M4A, MP4, ...): Media Foundation on Windows,
+# Audio Toolbox on macOS; on Linux the ffmpeg program, run as a separate
+# process (never linked).
 if(WIN32)
   list(APPEND AFTERLINE_AUDIO_LIBS mfplat mfreadwrite mfuuid)
 endif()
@@ -107,7 +131,7 @@ endif()
 # ---------------------------------------------------------------------------
 if(AFTERLINE_BUILD_GUI)
   find_package(Qt6 6.2 REQUIRED COMPONENTS Gui Widgets Network Svg)
-  if(NOT WIN32)
+  if(NOT WIN32 AND NOT APPLE)
     find_package(Qt6 6.2 REQUIRED COMPONENTS DBus)
   endif()
 
@@ -149,15 +173,43 @@ if(AFTERLINE_BUILD_GUI)
       "AFTERLINE_VERSION_MAJOR=${PROJECT_VERSION_MAJOR};AFTERLINE_VERSION_MINOR=${PROJECT_VERSION_MINOR};AFTERLINE_VERSION_PATCH=${PROJECT_VERSION_PATCH}")
     set_target_properties(afterline PROPERTIES WIN32_EXECUTABLE ON)
   endif()
+  if(APPLE)
+    # An app bundle with its icon and the reasons macOS shows when asking
+    # for the microphone and for the sound of other apps.
+    set_target_properties(afterline PROPERTIES
+      MACOSX_BUNDLE ON
+      OUTPUT_NAME AfterLine
+      MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/Info.plist.in
+      MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
+      MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION})
+    find_program(ICONUTIL iconutil)
+    if(ICONUTIL)
+      set(_iconset ${CMAKE_CURRENT_BINARY_DIR}/AfterLine.iconset)
+      file(MAKE_DIRECTORY ${_iconset})
+      foreach(pair "16;icon_16x16" "32;icon_16x16@2x" "32;icon_32x32" "64;icon_32x32@2x" "128;icon_128x128"
+                   "256;icon_128x128@2x" "256;icon_256x256" "512;icon_256x256@2x" "512;icon_512x512")
+        list(GET pair 0 size)
+        list(GET pair 1 name)
+        configure_file(resources/icons/hicolor/afterline-${size}.png ${_iconset}/${name}.png COPYONLY)
+      endforeach()
+      execute_process(COMMAND ${ICONUTIL} -c icns ${_iconset} -o ${CMAKE_CURRENT_BINARY_DIR}/AfterLine.icns)
+      target_sources(afterline PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/AfterLine.icns)
+      set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/AfterLine.icns PROPERTIES
+        MACOSX_PACKAGE_LOCATION Resources)
+    endif()
+  endif()
   target_compile_options(afterline PRIVATE ${AFTERLINE_WARNINGS})
   target_link_libraries(afterline PRIVATE afterline_core
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6::Svg)
-  if(NOT WIN32)
+  if(NOT WIN32 AND NOT APPLE)
     target_link_libraries(afterline PRIVATE Qt6::DBus)
     target_compile_definitions(afterline PRIVATE AFTERLINE_HAVE_DBUS)
   endif()
 
-  install(TARGETS afterline RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  install(TARGETS afterline
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    BUNDLE DESTINATION .)
+  if(NOT APPLE)
   install(FILES packaging/io.github.Artful_DevA.AfterLine.desktop
           DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
   install(FILES packaging/io.github.Artful_DevA.AfterLine.metainfo.xml
@@ -172,6 +224,7 @@ if(AFTERLINE_BUILD_GUI)
   endforeach()
   install(FILES LICENSE THIRD_PARTY_NOTICES.md resources/fonts/DMSerifDisplay-OFL.txt
           DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/afterline)
+  endif()
 endif()
 
 # ---------------------------------------------------------------------------
@@ -199,7 +252,7 @@ if(AFTERLINE_BUILD_TESTS)
     afterline_test(test_wasapi)
     set_tests_properties(test_wasapi PROPERTIES TIMEOUT 120)
   endif()
-  if(NOT WIN32)
+  if(NOT WIN32 AND NOT APPLE)
   afterline_test(test_pipewire)
   add_executable(afterline-fake-app tests/tools/fake_app.cpp)
   target_include_directories(afterline-fake-app PRIVATE src)

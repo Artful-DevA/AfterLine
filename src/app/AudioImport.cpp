@@ -21,6 +21,9 @@
 #include <cstring>
 #include <vector>
 
+#if defined(__APPLE__)
+#include <AudioToolbox/AudioToolbox.h>
+#endif
 #if defined(_WIN32)
 #include <windows.h>
 #include <mfapi.h>
@@ -53,7 +56,7 @@ QString ffmpegPath()
     return QStandardPaths::findExecutable("ffmpeg");
 }
 
-bool decode(const QString &file, const Sink &sink, double *duration, QString *error)
+bool decodeFfmpeg(const QString &file, const Sink &sink, double *duration, QString *error)
 {
     const QString ffmpeg = ffmpegPath();
     if (ffmpeg.isEmpty()) {
@@ -119,6 +122,99 @@ bool decode(const QString &file, const Sink &sink, double *duration, QString *er
     }
     return true;
 }
+
+#if defined(__APPLE__)
+// macOS decodes MP3, M4A/AAC, WAV, AIFF, FLAC, CAF and the audio of MP4 files
+// itself, so importing needs nothing installed. Returns false with `opened`
+// false when macOS cannot read the file at all (FFmpeg may still).
+bool decodeApple(const QString &file, const Sink &sink, double *duration, QString *error, bool *opened)
+{
+    *opened = false;
+    const QByteArray path = QFile::encodeName(file);
+    CFURLRef url = CFURLCreateFromFileSystemRepresentation(nullptr, reinterpret_cast<const UInt8 *>(path.constData()),
+                                                           CFIndex(path.size()), false);
+    ExtAudioFileRef af = nullptr;
+    const OSStatus st = ExtAudioFileOpenURL(url, &af);
+    CFRelease(url);
+    if (st != noErr || !af)
+        return false;
+    AudioStreamBasicDescription fileFormat{};
+    UInt32 size = sizeof fileFormat;
+    ExtAudioFileGetProperty(af, kExtAudioFileProperty_FileDataFormat, &size, &fileFormat);
+    const UInt32 channels = std::max<UInt32>(1, fileFormat.mChannelsPerFrame);
+    AudioStreamBasicDescription client{};
+    client.mSampleRate = kRate;
+    client.mFormatID = kAudioFormatLinearPCM;
+    client.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked;
+    client.mChannelsPerFrame = channels;
+    client.mBitsPerChannel = 32;
+    client.mBytesPerFrame = 4 * channels;
+    client.mFramesPerPacket = 1;
+    client.mBytesPerPacket = 4 * channels;
+    if (ExtAudioFileSetProperty(af, kExtAudioFileProperty_ClientDataFormat, sizeof client, &client) != noErr) {
+        ExtAudioFileDispose(af);
+        return false;
+    }
+    *opened = true;
+    SInt64 frames = 0;
+    size = sizeof frames;
+    ExtAudioFileGetProperty(af, kExtAudioFileProperty_FileLengthFrames, &size, &frames);
+    *duration = fileFormat.mSampleRate > 0 ? double(frames) / fileFormat.mSampleRate : 0;
+    constexpr UInt32 kChunk = 4800;
+    std::vector<float> buf(size_t(kChunk) * channels), mono;
+    bool stop = false, any = false;
+    for (;;) {
+        AudioBufferList list{};
+        list.mNumberBuffers = 1;
+        list.mBuffers[0].mNumberChannels = channels;
+        list.mBuffers[0].mDataByteSize = UInt32(buf.size() * sizeof(float));
+        list.mBuffers[0].mData = buf.data();
+        UInt32 n = kChunk;
+        if (ExtAudioFileRead(af, &n, &list) != noErr || n == 0)
+            break;
+        any = true;
+        mono.resize(n);
+        for (UInt32 i = 0; i < n; ++i) {
+            float sum = 0;
+            for (UInt32 c = 0; c < channels; ++c)
+                sum += buf[size_t(i) * channels + c];
+            mono[i] = sum / float(channels);
+        }
+        if (!sink(mono.data(), mono.size(), kRate)) {
+            stop = true;
+            break;
+        }
+    }
+    ExtAudioFileDispose(af);
+    if (stop) {
+        *error = tr("Import stopped.");
+        return false;
+    }
+    if (!any) {
+        *error = tr("This file has no audio.");
+        return false;
+    }
+    return true;
+}
+
+bool decode(const QString &file, const Sink &sink, double *duration, QString *error)
+{
+    bool opened = false;
+    if (decodeApple(file, sink, duration, error, &opened))
+        return true;
+    if (opened)
+        return false;  // macOS read the file but it had no audio, or the import was stopped
+    if (!ffmpegPath().isEmpty())
+        return decodeFfmpeg(file, sink, duration, error);
+    *error = tr("macOS cannot read the audio in this file. Convert it to MP3 or M4A and import that.");
+    return false;
+}
+#else
+bool decode(const QString &file, const Sink &sink, double *duration, QString *error)
+{
+    return decodeFfmpeg(file, sink, duration, error);
+}
+#endif
 
 #else
 
@@ -285,7 +381,7 @@ QDateTime dateFromName(const QString &name)
 
 bool canImportAudio()
 {
-#if defined(_WIN32)
+#if defined(_WIN32) || defined(__APPLE__)
     return true;
 #else
     return !ffmpegPath().isEmpty();

@@ -17,6 +17,10 @@
 #include <string>
 #include <thread>
 
+#ifdef __APPLE__
+#include <sys/sysctl.h>
+#endif
+
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -116,6 +120,13 @@ bool writeJsonFile(const QString &path, const QJsonObject &object, QString *erro
 
 int defaultThreads()
 {
+#ifdef __APPLE__
+    // Apple silicon: the performance cores (efficiency cores slow ggml down).
+    int perf = 0;
+    size_t size = sizeof perf;
+    if (sysctlbyname("hw.perflevel0.physicalcpu", &perf, &size, nullptr, 0) == 0 && perf > 0)
+        return std::max(1, std::min(perf, 8));
+#endif
     // Count distinct (physical id, core id) pairs; fall back to logical CPUs.
     QFile f("/proc/cpuinfo");
     QSet<QString> cores;

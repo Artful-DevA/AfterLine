@@ -249,6 +249,9 @@ int Application::run(bool startHidden)
 #ifdef Q_OS_WIN
                                  tr("AfterLine could not connect to Windows audio, so it cannot record. Your existing "
                                     "meetings are available.\n\n%1")
+#elif defined(Q_OS_MACOS)
+                                 tr("AfterLine could not connect to macOS audio, so it cannot record. Your existing "
+                                    "meetings are available.\n\n%1")
 #else
                                  tr("AfterLine could not connect to PipeWire, the system's audio service, so it cannot "
                                     "record. Your existing meetings are available.\n\n%1")

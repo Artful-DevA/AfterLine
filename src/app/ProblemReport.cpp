@@ -15,6 +15,10 @@
 #include <QThread>
 #include <QUrlQuery>
 
+#ifdef __APPLE__
+#include <sys/sysctl.h>
+#endif
+
 namespace afterline::report {
 
 namespace {
@@ -57,6 +61,12 @@ QString installType()
 
 QString cpuName()
 {
+#ifdef __APPLE__
+    char brand[256] = {};
+    size_t size = sizeof brand;
+    if (sysctlbyname("machdep.cpu.brand_string", brand, &size, nullptr, 0) == 0)
+        return QString::fromUtf8(brand);
+#endif
     QFile f("/proc/cpuinfo");
     if (f.open(QIODevice::ReadOnly))
         for (const QByteArray &line : f.readAll().split('\n'))
@@ -67,6 +77,12 @@ QString cpuName()
 
 QString memory()
 {
+#ifdef __APPLE__
+    uint64_t bytes = 0;
+    size_t msize = sizeof bytes;
+    if (sysctlbyname("hw.memsize", &bytes, &msize, nullptr, 0) == 0)
+        return QString("%1 GB").arg(double(bytes) / 1024 / 1024 / 1024, 0, 'f', 1);
+#endif
     QFile f("/proc/meminfo");
     if (f.open(QIODevice::ReadOnly)) {
         const QRegularExpression re("MemTotal:\\s+(\\d+)");

@@ -1,0 +1,22 @@
+How to open AfterLine the first time
+====================================
+
+AfterLine is free during the beta and is not (yet) registered with Apple,
+so your Mac asks you to confirm once that you want to open it.
+
+1. Drag AfterLine onto the Applications folder in this window.
+2. Open your Applications folder and double-click AfterLine.
+   Your Mac says it "could not verify" AfterLine. Click Done.
+3. Open System Settings (Apple menu, top left) and click
+   Privacy & Security in the list on the left.
+4. Scroll down. Next to "AfterLine was blocked", click Open Anyway.
+5. Click Open Anyway again and type your Mac password (or use Touch ID).
+
+AfterLine opens. You only do this once.
+
+The first time you record, your Mac asks two more questions. Answer Allow
+to both:
+  - "AfterLine would like to access the microphone"  (your voice)
+  - "AfterLine would like to record system audio"     (the call)
+
+Nothing you record leaves your Mac.
