@@ -130,8 +130,11 @@
       <div class="facts">
         <p><strong>Everything runs locally.</strong> Recording, transcription (whisper.cpp) and notes (llama.cpp) run on your
           computer. Meetings are never uploaded.</p>
-        <p><strong>No account, no telemetry.</strong> AfterLine does not phone home. The only network access is downloading the
-          AI models, once, when you ask, from Hugging Face; each file is checked against a published checksum.</p>
+        <p><strong>No account, no telemetry.</strong> AfterLine never sends your meetings, or anything about them, anywhere.
+          It goes online for two things only: downloading the AI models when you ask, from Hugging Face, with each file
+          checked against a published checksum; and a check on GitHub for new versions, which you can turn off in Settings.</p>
+        <p><strong>Nothing for IT to vet.</strong> No company servers hold your meetings, no outside AI service reads them and
+          there is no data processing agreement to sign. Computers without internet can import the models from a file.</p>
         <p><strong>Your files, in plain folders.</strong> Meetings live in a normal folder on your computer, as Ogg Opus
           audio, JSON and Markdown. Open it or move it from Settings. Delete a meeting and it goes to your trash.</p>
         <p><strong>Check it yourself.</strong> After setup, turn off Wi‑Fi: recording, transcription, notes and search all keep
@@ -141,10 +144,22 @@
         <a href="https://github.com/Artful-DevA/AfterLine/blob/main/SECURITY.md">Security policy and how to report a problem ↗</a>
       </div>
     </div>
-    <div class="wrap points">
-      <div><strong>Local by default</strong><span>Audio, transcripts and notes never leave your machine.</span></div>
-      <div><strong>No account</strong><span>Nothing to sign up for, nothing to sign in to.</span></div>
-      <div><strong>Source available</strong><span>Every line can be reviewed. Free during the beta.</span></div>
+    <div class="wrap compare-wrap">
+      <h3>Not another cloud note-taker</h3>
+      <table class="compare">
+        <thead><tr><th scope="col"><span class="sr">Question</span></th><th scope="col">Most AI note-takers</th><th scope="col">AfterLine</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Where the audio goes</th><td>Uploaded to the company's servers, often passed on to an AI provider</td><td>Stays on your computer</td></tr>
+          <tr><th scope="row">Who could read it</th><td>The company, its providers, and anyone who breaks in</td><td>Whoever can open your computer</td></tr>
+          <tr><th scope="row">In the call</th><td>A bot joins, or a notice is posted</td><td>Nothing joins, nothing is posted</td></tr>
+          <tr><th scope="row">Account</th><td>Required</td><td>None</td></tr>
+          <tr><th scope="row">With the Wi‑Fi off</th><td>Stops working</td><td>Keeps working</td></tr>
+          <tr><th scope="row">What you trust</th><td>Their policies and their staff</td><td>Code you can read</td></tr>
+          <tr><th scope="row">If the service closes</th><td>Your notes may go with it</td><td>Plain files you keep</td></tr>
+        </tbody>
+      </table>
+      <p class="muted">The honest trade-off: cloud tools can run larger AI models and sync between devices. AfterLine's notes come
+        from a model that fits on a laptop, and your meetings stay on the computer that recorded them.</p>
     </div>
   </section>
 

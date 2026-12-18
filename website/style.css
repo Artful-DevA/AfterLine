@@ -133,9 +133,21 @@ footer { display: flex; justify-content: space-between; align-items: center; gap
 
 /* Security points */
 .facts a { font-weight: 600; color: var(--accent); }
-.points { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 50px; }
-.points div { display: grid; gap: 6px; padding: 22px; border-top: 2px solid var(--accent); background: var(--surface); border-radius: 0 0 12px 12px; }
-.points span { color: var(--muted); font-size: 15px; }
+.compare-wrap { margin-top: 64px; }
+.compare-wrap h3 { font-family: 'DM Serif Display', Georgia, serif; font-weight: 400; font-size: 30px; margin: 0 0 18px; }
+.compare { width: 100%; border-collapse: collapse; font-size: 16px; }
+.compare th, .compare td { text-align: left; vertical-align: top; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.compare thead th { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+.compare thead th:last-child { color: var(--accent); }
+.compare tbody th { font-weight: 600; width: 24%; }
+.compare tbody td { color: var(--muted); width: 38%; }
+.compare tbody td:last-child { color: var(--ink); font-weight: 600; background: var(--surface); }
+.compare-wrap > p { margin-top: 18px; max-width: 70ch; font-size: 15px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 640px) {
+  .compare { font-size: 14px; }
+  .compare th, .compare td { padding: 10px 8px; }
+}
 
 /* Download */
 .version { justify-self: end; margin-bottom: 26px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 999px; font-size: 14px; }
@@ -203,7 +215,7 @@ footer { display: flex; justify-content: space-between; align-items: center; gap
   .distros, .install-help { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 860px) {
-  .gallery, .distros, .two, .platform, .beta, .open, .tech-grid, .specs, .points, .install-help, .title-row { grid-template-columns: 1fr; }
+  .gallery, .distros, .two, .platform, .beta, .open, .tech-grid, .specs, .install-help, .title-row { grid-template-columns: 1fr; }
   .feature-list article { grid-template-columns: 1fr; }
   .manifesto-inner { flex-direction: column; gap: 6px; }
   .nav nav { gap: 16px; }
