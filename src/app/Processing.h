@@ -45,6 +45,13 @@ public:
     // answerReady(requestId, ...).
     bool ask(const QString &requestId, const QString &question, const QStringList &meetingIds,
              QString *error = nullptr);
+    // Catch me up during a recording: from the live transcript `lines`
+    // ([{start, source, text}], the newest last), what is going on now, or
+    // (with a question) an answer from the meeting so far. The result
+    // arrives via answerReady(requestId, ...): {now, asked_you, your_move,
+    // points} or, with a question, {found, answer, sources}.
+    bool catchUp(const QString &requestId, const QJsonArray &lines, const QString &question,
+                 QString *error = nullptr);
     // Files a meeting into one of the folders (or suggests a new one) from
     // its notes. Returns false when it cannot run (no notes or no model).
     bool organize(const QString &meetingId);

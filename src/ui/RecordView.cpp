@@ -3,6 +3,7 @@
 
 #include "app/LiveTranscriber.h"
 #include "app/MeetingStore.h"
+#include "app/Processing.h"
 #include "app/Settings.h"
 #include "core/Transcript.h"
 #include "ui/Dialogs.h"
@@ -19,8 +20,10 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QShortcut>
 #include <QTextBrowser>
 #include <QStackedWidget>
+#include <QUuid>
 #include <QVBoxLayout>
 
 namespace afterline::ui {
@@ -467,6 +470,14 @@ QWidget *RecordView::buildRecording()
                         "when you stop, and is more accurate."));
     lh->addWidget(pill);
     lh->addStretch();
+    m_catchUpButton = new QPushButton(icon("sparkles"), tr("Catch me up"));
+    m_catchUpButton->setObjectName("SmallButton");
+    m_catchUpButton->setToolTip(tr("Zoned out? What is going on in the last few minutes, and whether someone asked "
+                                   "you something (Ctrl+K)"));
+    m_catchUpButton->setCursor(Qt::PointingHandCursor);
+    lh->addWidget(m_catchUpButton);
+    lh->addSpacing(8);
+    connect(m_catchUpButton, &QPushButton::clicked, this, &RecordView::catchUp);
     // Turn the live transcript off (or on) in the middle of a call; the
     // choice is remembered for the next recordings too.
     m_liveSwitch = new ToggleSwitch({});
@@ -489,6 +500,54 @@ QWidget *RecordView::buildRecording()
         m_live->setVisible(on);
         updateLiveState();
     });
+    // The catch-up card sits above the transcript until closed.
+    m_catchUp = new QWidget;
+    m_catchUp->setObjectName("AnswerBubble");
+    m_catchUp->setAttribute(Qt::WA_StyledBackground);
+    {
+        auto *cv = new QVBoxLayout(m_catchUp);
+        cv->setContentsMargins(14, 10, 10, 12);
+        cv->setSpacing(8);
+        auto *ch = new QHBoxLayout;
+        auto *eyebrow = new QLabel(tr("CATCH ME UP"));
+        eyebrow->setObjectName("Eyebrow");
+        ch->addWidget(eyebrow);
+        ch->addStretch();
+        auto *close = new QPushButton(icon("close"), {});
+        close->setFlat(true);
+        close->setToolTip(tr("Close (Esc)"));
+        close->setAccessibleName(tr("Close catch-up"));
+        close->setCursor(Qt::PointingHandCursor);
+        ch->addWidget(close);
+        cv->addLayout(ch);
+        m_catchUpBody = new QLabel;
+        m_catchUpBody->setObjectName("AnswerBubbleText");
+        m_catchUpBody->setWordWrap(true);
+        m_catchUpBody->setTextFormat(Qt::RichText);
+        m_catchUpBody->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        m_catchUpBody->setMinimumWidth(1);
+        m_catchUpBody->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        cv->addWidget(m_catchUpBody);
+        m_catchUpAsk = new QLineEdit;
+        m_catchUpAsk->setPlaceholderText(tr("Ask about this meeting so far…"));
+        m_catchUpAsk->setAccessibleName(tr("Question about this meeting so far"));
+        cv->addWidget(m_catchUpAsk);
+        connect(close, &QPushButton::clicked, this, &RecordView::closeCatchUp);
+        connect(m_catchUpAsk, &QLineEdit::returnPressed, this, [this] {
+            const QString q = m_catchUpAsk->text().trimmed();
+            if (!q.isEmpty() && m_catchUpRequest.isEmpty())
+                askCatchUp(q);
+        });
+        auto *esc = new QShortcut(QKeySequence(Qt::Key_Escape), m_catchUp);
+        esc->setContext(Qt::WidgetWithChildrenShortcut);
+        connect(esc, &QShortcut::activated, this, &RecordView::closeCatchUp);
+    }
+    m_catchUp->hide();
+    lv->addWidget(m_catchUp);
+    m_catchUpDots.setInterval(400);
+    connect(&m_catchUpDots, &QTimer::timeout, this, &RecordView::showCatchUpProgress);
+    connect(m_ctx.processing, &Processing::answerReady, this, &RecordView::showCatchUpAnswer);
+
     m_live = new QTextBrowser;
     m_live->setOpenLinks(false);
     m_live->setFrameShape(QFrame::NoFrame);
@@ -504,6 +563,157 @@ QWidget *RecordView::buildRecording()
     connect(m_ctx.recording, &RecordingController::microphoneChanged, this, &RecordView::updateMicButton);
     connect(m_stop, &QPushButton::clicked, this, [this] { m_ctx.recording->stop(); });
     return page;
+}
+
+void RecordView::catchUp()
+{
+    if (!m_ctx.recording->recording())
+        return;
+    if (m_catchUp->isVisible() && m_catchUpRequest.isEmpty() && m_catchUpAsk->text().isEmpty() &&
+        m_catchUpBody->text().contains("<b>")) {
+        closeCatchUp();  // the shortcut toggles a shown summary
+        return;
+    }
+    m_catchUpAsk->clear();
+    askCatchUp({});
+}
+
+void RecordView::askCatchUp(const QString &question)
+{
+    m_catchUp->show();
+    if (!m_catchUpRequest.isEmpty())
+        return;  // one at a time
+    const auto &all = m_ctx.live->lines();
+    QString why;
+    if (!m_ctx.settings->liveTranscript())
+        why = tr("Catch me up reads the live transcript, which is off. Turn it on with the switch above; it "
+                 "can only catch you up on what is said from then on.");
+    else if (all.size() < 3)
+        why = tr("Not enough has been said yet. Catch me up reads the live transcript, so try again in a "
+                 "minute.");
+    if (!why.isEmpty()) {
+        setCatchUpText(why);
+        return;
+    }
+    // The button looks at the last five minutes; a question at as much of the
+    // meeting as fits (newest first, about 16,000 characters).
+    QVector<LiveLine> picked;
+    int chars = 0;
+    const double since = all.last().end - 5 * 60;
+    for (int i = int(all.size()) - 1; i >= 0; --i) {
+        if (question.isEmpty() ? all[i].end < since : chars + all[i].text.size() > 16000)
+            break;
+        chars += int(all[i].text.size()) + 20;
+        picked.prepend(all[i]);
+    }
+    QJsonArray lines;
+    for (const auto &l : picked)
+        lines.append(QJsonObject{{"start", l.start}, {"source", l.source}, {"text", l.text}});
+    m_catchUpLines = lines;
+    m_catchUpRequest = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    QString error;
+    if (!m_ctx.processing->catchUp(m_catchUpRequest, lines, question, &error)) {
+        m_catchUpRequest.clear();
+        setCatchUpText(error.toHtmlEscaped());
+        return;
+    }
+    m_catchUpAsk->setEnabled(false);
+    m_catchUpButton->setEnabled(false);
+    m_catchUpSince.start();
+    m_catchUpDots.start();
+    m_catchUpQuestion = !question.isEmpty();
+    showCatchUpProgress();
+}
+
+void RecordView::closeCatchUp()
+{
+    if (!m_catchUpRequest.isEmpty())
+        m_ctx.processing->cancelAsk(m_catchUpRequest);
+    m_catchUpRequest.clear();
+    m_catchUpDots.stop();
+    m_catchUpAsk->setEnabled(true);
+    m_catchUpAsk->clear();
+    m_catchUpButton->setEnabled(true);
+    m_catchUp->hide();
+}
+
+void RecordView::setCatchUpText(const QString &html) { m_catchUpBody->setText(html); }
+
+void RecordView::showCatchUpProgress()
+{
+    const int dots = 1 + int(m_catchUpSince.elapsed() / 400) % 3;
+    QString text = (m_catchUpQuestion ? tr("Looking through the meeting so far") : tr("Reading the last few minutes")) +
+                   QString(".").repeated(dots);
+    // Measured: about a minute on a 4-core processor without a graphics card.
+    if (m_catchUpSince.elapsed() > 15000)
+        text += "<br><span style='color:" + Theme::hex(Token::Muted) + "'>" +
+                tr("This can take a minute on computers without a fast graphics card. The recording keeps going.") +
+                "</span>";
+    setCatchUpText(text);
+}
+
+void RecordView::showCatchUpAnswer(const QString &requestId, const QJsonObject &answer, const QString &error)
+{
+    if (requestId != m_catchUpRequest)
+        return;  // someone else's question, or closed
+    m_catchUpRequest.clear();
+    m_catchUpDots.stop();
+    m_catchUpAsk->setEnabled(true);
+    m_catchUpButton->setEnabled(true);
+    if (!error.isEmpty()) {
+        setCatchUpText(error.toHtmlEscaped());
+        return;
+    }
+    const QString muted = Theme::hex(Token::Muted);
+    // Line numbers → times, so you can find the moment in the transcript below.
+    auto times = [&](const QJsonArray &sources) {
+        QStringList out;
+        for (const auto s : sources) {
+            const int n = s.toInt() - 1;
+            if (n >= 0 && n < m_catchUpLines.size()) {
+                const QString t = formatTime(m_catchUpLines[n].toObject()["start"].toDouble());
+                if (!out.contains(t))
+                    out << t;
+            }
+        }
+        return out.isEmpty() ? QString()
+                             : QString(" <span style='color:%1'>· %2</span>").arg(muted, out.join(", "));
+    };
+    QString html;
+    if (answer.contains("answer")) {
+        html = QString("<span style='color:%1'>%2</span><br>%3%4")
+                   .arg(muted, answer["question"].toString().toHtmlEscaped(),
+                        answer["answer"].toString().toHtmlEscaped(), times(answer["sources"].toArray()));
+        m_catchUpAsk->clear();
+    } else {
+        auto line = [](const QString &label, const QString &text, const QString &color = {}) {
+            const QString t = text.toHtmlEscaped();
+            return QString("<p style='margin:0 0 6px 0'><b%1>%2</b> %3</p>")
+                .arg(color.isEmpty() ? QString() : " style='color:" + color + "'", label, t);
+        };
+        if (!answer["asked_you"].toString().isEmpty())
+            html += line(tr("Asked you:"), answer["asked_you"].toString(), Theme::hex(Token::Accent));
+        if (!answer["your_move"].toString().isEmpty())
+            html += line(tr("Your move:"), answer["your_move"].toString());
+        if (!answer["now"].toString().isEmpty())
+            html += line(tr("Now:"), answer["now"].toString());
+        const QJsonArray points = answer["points"].toArray();
+        if (!points.isEmpty()) {
+            html += "<ul style='margin:0 0 0 -24px'>";
+            for (const auto v : points) {
+                const QJsonObject p = v.toObject();
+                html += "<li>" + p["text"].toString().toHtmlEscaped() + times(p["sources"].toArray()) + "</li>";
+            }
+            html += "</ul>";
+        }
+        if (html.isEmpty())
+            html = tr("Nothing much to catch up on in the last few minutes.");
+        else if (answer["asked_you"].toString().isEmpty())
+            html = QString("<p style='margin:0 0 6px 0; color:%1'>%2</p>")
+                       .arg(muted, tr("Nobody asked you anything in the last few minutes.")) +
+                   html;
+    }
+    setCatchUpText(html);
 }
 
 void RecordView::updateLiveState()
@@ -765,6 +975,8 @@ void RecordView::showRecording(bool recording)
         closeMarkNote();
     if (m_mark && recording)
         m_mark->setText(tr("Mark"));
+    if (m_catchUp && m_catchUp->isVisible())
+        closeCatchUp();
     m_stack->setCurrentIndex(recording ? 1 : 0);
     if (recording) {
         const MeetingInfo m = m_ctx.store->get(m_ctx.recording->meetingId());

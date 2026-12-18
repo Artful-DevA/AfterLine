@@ -590,6 +590,31 @@ private Q_SLOTS:
             {{"found", true}, {"answer", "Probably yes."}, {"sources", QJsonArray{9}}}, 3);
         QVERIFY(!unsupported["found"].toBool());
     }
+
+    void validatesCatchUp()
+    {
+        const QJsonArray points{
+            QJsonObject{{"text", "Launch moved to May."}, {"sources", QJsonArray{2, 2, 40}}},
+            QJsonObject{{"text", "Made up."}, {"sources", QJsonArray{40}}},  // no real line: dropped
+            QJsonObject{{"text", "A."}, {"sources", QJsonArray{1}}},
+            QJsonObject{{"text", "B."}, {"sources", QJsonArray{3}}},
+            QJsonObject{{"text", "C."}, {"sources", QJsonArray{3}}}};
+        const QJsonObject r = notes::validateCatchUp(
+            {{"now", " Budget "}, {"asked_you", "None."}, {"your_move", "N/A"}, {"points", points}}, 3);
+        QCOMPARE(r["now"].toString(), QString("Budget"));
+        QVERIFY(r["asked_you"].toString().isEmpty());
+        QVERIFY(r["your_move"].toString().isEmpty());
+        const QJsonArray kept = r["points"].toArray();
+        QCOMPARE(kept.size(), 3);  // at most three
+        QCOMPARE(kept[0].toObject()["sources"].toArray(), QJsonArray{2});
+        QCOMPARE(kept[1].toObject()["text"].toString(), QString("A."));
+        // Lines are numbered from 1 and say who spoke.
+        const QString prompt = notes::catchUpUserPrompt(
+            {QJsonObject{{"start", 65.0}, {"source", "microphone"}, {"text", "Hi  there"}},
+             QJsonObject{{"start", 70.0}, {"source", "computer"}, {"text", "Can you send it?"}}});
+        QVERIFY(prompt.contains("[1 00:01:05 You] Hi there"));
+        QVERIFY(prompt.contains("[2 00:01:10 Others] Can you send it?"));
+    }
 };
 
 QTEST_GUILESS_MAIN(TranscriptTest)

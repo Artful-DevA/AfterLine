@@ -892,4 +892,95 @@ QJsonObject validateAnswer(const QJsonObject &raw, int passageCount)
     return {{"found", found}, {"answer", answer}, {"sources", sources}};
 }
 
+namespace {
+QString liveLines(const QJsonArray &lines)
+{
+    QString text;
+    for (int i = 0; i < lines.size(); ++i) {
+        const QJsonObject l = lines[i].toObject();
+        const QString who = l["source"].toString() == "microphone" ? QStringLiteral("You") : QStringLiteral("Others");
+        text += QString("[%1 %2 %3] %4\n").arg(i + 1).arg(timestamp(l["start"].toDouble()), who,
+                                                         l["text"].toString().simplified());
+    }
+    return text;
+}
+}  // namespace
+
+QString catchUpSystemPrompt()
+{
+    return "You help someone who is in a live meeting and stopped paying attention for a moment. You get the latest "
+           "part of the live transcript, one numbered line each: [number time speaker] text. \"You\" is the user; "
+           "\"Others\" are the other people in the call. The transcript is rough live speech recognition.\n"
+           "Answer in JSON:\n"
+           "- now: what is being talked about right now, in one short sentence.\n"
+           "- asked_you: only if someone in these lines asked the user a question or asked them to do something, "
+           "and the user has not answered yet: who asked what, in one sentence (\"They asked whether you can send "
+           "the slides by Friday.\"). Otherwise an empty string.\n"
+           "- your_move: only if it is clear what the user is expected to do right now (answer that question, give "
+           "their update, share their screen): say it in a few words. Otherwise an empty string.\n"
+           "- points: at most 3 things said in these lines worth knowing (decisions, numbers, tasks, dates), each "
+           "a short sentence with the line numbers it comes from. Fewer is fine.\n"
+           "Use only what the transcript says. Never guess or invent. When the user is not addressed, asked_you "
+           "and your_move stay empty. Write in the language of the transcript.";
+}
+
+QString catchUpUserPrompt(const QJsonArray &lines)
+{
+    return "Live transcript, latest part:\n" + liveLines(lines) + "\nCatch me up, as JSON.";
+}
+
+QString catchUpGrammar()
+{
+    return QString(R"(root ::= "{" ws "\"now\":" ws string "," ws "\"asked_you\":" ws string "," ws "\"your_move\":" ws string "," ws "\"points\":" ws points ws "}"
+points ::= "[" ws ( point ( "," ws point ){0,2} )? ws "]"
+point ::= "{" ws "\"text\":" ws string "," ws "\"sources\":" ws ids ws "}"
+)") + kCommonRules;
+}
+
+QString liveAskSystemPrompt()
+{
+    return "You answer a question from someone who is in a live meeting, using only the numbered lines of the live "
+           "transcript so far: [number time speaker] text. \"You\" is the user asking; \"Others\" are the other "
+           "people in the call. The transcript is rough live speech recognition. If the lines do not contain the "
+           "answer, set found to false and say briefly that it has not come up. Never guess. Cite the line numbers "
+           "you used in sources. Answer in the language of the question, in one to three short sentences.";
+}
+
+QString liveAskUserPrompt(const QString &question, const QJsonArray &lines)
+{
+    return "Live transcript so far:\n" + liveLines(lines) + "\nQuestion: " + question + "\nAnswer as JSON.";
+}
+
+QJsonObject validateCatchUp(const QJsonObject &raw, int lineCount)
+{
+    auto validSources = [lineCount](const QJsonArray &in) {
+        QJsonArray out;
+        for (const auto s : in) {
+            const int n = s.toInt(0);
+            if (n >= 1 && n <= lineCount && !out.contains(n))
+                out.append(n);
+        }
+        return out;
+    };
+    // "None", "N/A" and the like mean nothing.
+    auto field = [](const QString &v) {
+        const QString t = v.trimmed();
+        static const QRegularExpression nothing(R"(^(none|n/?a|nothing|no(ne)?\.?|-|—)\.?$)",
+                                                QRegularExpression::CaseInsensitiveOption);
+        return nothing.match(t).hasMatch() ? QString() : t;
+    };
+    QJsonArray points;
+    for (const auto v : raw["points"].toArray()) {
+        const QJsonObject p = v.toObject();
+        const QString text = p["text"].toString().trimmed();
+        const QJsonArray sources = validSources(p["sources"].toArray());
+        if (!text.isEmpty() && !sources.isEmpty() && points.size() < 3)
+            points.append(QJsonObject{{"text", text}, {"sources", sources}});
+    }
+    return {{"now", field(raw["now"].toString())},
+            {"asked_you", field(raw["asked_you"].toString())},
+            {"your_move", field(raw["your_move"].toString())},
+            {"points", points}};
+}
+
 }  // namespace notes

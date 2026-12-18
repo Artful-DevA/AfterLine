@@ -6,6 +6,8 @@
 
 #include <QTimer>
 #include <QElapsedTimer>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QWidget>
 
 class QCheckBox;
@@ -31,6 +33,9 @@ public:
     void toggleMicrophone();
     // "Mark this moment": the button, Ctrl+M and the tray menu.
     void markMoment();
+    // "Catch me up": the button, Ctrl+K. What is going on in the last few
+    // minutes of the live transcript, and whether you were asked something.
+    void catchUp();
     void activate();     // page shown
     void deactivate();   // page hidden
     void preselectSource(const QString &key);  // e.g. the call app that just started
@@ -97,6 +102,21 @@ private:
     QCheckBox *m_liveSwitch;
     QLabel *m_liveStatus;
     QString m_partial, m_partialSource;
+    // Catch me up
+    QPushButton *m_catchUpButton = nullptr;
+    QWidget *m_catchUp = nullptr;
+    QLabel *m_catchUpBody = nullptr;
+    QLineEdit *m_catchUpAsk = nullptr;
+    QString m_catchUpRequest;  // pending request id
+    QJsonArray m_catchUpLines;  // what the pending request was given
+    QElapsedTimer m_catchUpSince;
+    QTimer m_catchUpDots;
+    void askCatchUp(const QString &question);
+    void closeCatchUp();
+    void showCatchUpAnswer(const QString &requestId, const QJsonObject &answer, const QString &error);
+    void setCatchUpText(const QString &html);
+    void showCatchUpProgress();
+    bool m_catchUpQuestion = false;
     QTimer m_timerTick;
     bool m_active = false;
     QString m_preselect;

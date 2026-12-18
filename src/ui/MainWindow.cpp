@@ -416,6 +416,8 @@ void MainWindow::setupShortcuts()
     add(QKeySequence(Qt::CTRL | Qt::Key_K), [this] {
         if (m_pages->currentWidget() == m_meeting)
             m_meeting->toggleAsk();
+        else if (m_pages->currentWidget() == m_record && m_ctx.recording->recording())
+            m_record->catchUp();
     });
     for (int i = 0; i < 3; ++i)
         add(QKeySequence(Qt::CTRL | Qt::Key(Qt::Key_1 + i)), [this, i] {

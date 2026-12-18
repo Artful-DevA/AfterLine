@@ -318,6 +318,45 @@ bool Processing::ask(const QString &requestId, const QString &question, const QS
     return true;
 }
 
+bool Processing::catchUp(const QString &requestId, const QJsonArray &lines, const QString &question,
+                         QString *error)
+{
+    const ModelSpec *model = findModel(m_settings.notesModel());
+    if (!model || !model->installed()) {
+        if (error)
+            *error = tr("Catch me up uses the notes model. Download it in Settings → AI models.");
+        return false;
+    }
+    if (!engineAvailable(Kind::Notes)) {
+        if (error)
+            *error = tr("The notes engine is missing from this installation.");
+        return false;
+    }
+    Job job;
+    job.kind = Kind::Ask;
+    job.meetingId = requestId;
+    auto *tmp = new QTemporaryDir(QDir::tempPath() + "/afterline-catchup-XXXXXX");
+    job.tempDir = tmp->path();
+    tmp->setAutoRemove(false);
+    delete tmp;
+    QFile f(job.tempDir + "/lines.json");
+    if (f.open(QIODevice::WriteOnly))
+        f.write(QJsonDocument(lines).toJson(QJsonDocument::Compact));
+    f.close();
+    job.output = job.tempDir + "/catchup.json";
+    job.args << "--model" << model->path() << "--catchup" << f.fileName() << "--output" << job.output << "--ctx"
+             << "6144";
+    if (!question.trimmed().isEmpty())
+        job.args << "--ask" << question.trimmed();
+    if (threads() > 0)
+        job.args << "--threads" << QString::number(threads());
+    if (m_settings.useGpu())
+        job.args << "--gpu";
+    m_askQueue.enqueue(job);
+    startAsk();
+    return true;
+}
+
 bool Processing::organize(const QString &meetingId)
 {
     const MeetingInfo m = m_store.get(meetingId);

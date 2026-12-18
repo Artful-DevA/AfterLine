@@ -7,6 +7,8 @@
 //       --output notes.json [--title "Weekly sync"] [--threads N] [--ctx 8192]
 //   afterline-summarizer --model qwen.gguf --ask "What did we decide?"
 //       --passages passages.json --output answer.json
+//   afterline-summarizer --model qwen.gguf --catchup live-lines.json [--ask "..."]
+//       --output catchup.json
 //
 // Notes are built in sections so meetings of any length fit the model's
 // context: each section is turned into structured, cited notes, the results
@@ -352,6 +354,7 @@ void usage()
     std::fputs("usage: afterline-summarizer --model FILE --transcript FILE --output FILE [--title T] [--names \"A, B\"]\n"
                "       afterline-summarizer --model FILE --ask QUESTION --passages FILE --output FILE\n"
                "       afterline-summarizer --model FILE --classify NOTES --folders FILE [--title T] --output FILE\n"
+               "       afterline-summarizer --model FILE --catchup LINES [--ask QUESTION] --output FILE\n"
                "       [--threads N] [--ctx TOKENS] [--language CODE] [--gpu]\n", stderr);
 }
 
@@ -394,6 +397,45 @@ int runAsk(Model &model, const QString &question, const QString &passagesPath, c
     return 0;
 }
 
+// Catch me up: the last few minutes of a live meeting, or (with a question)
+// an answer from the live transcript so far.
+int runCatchUp(Model &model, const QString &question, const QString &linesPath, const QString &output)
+{
+    const QJsonArray lines = readJson(linesPath)["items"].toArray();
+    QString error;
+    QJsonObject result;
+    if (question.isEmpty()) {
+        const QJsonObject raw = model.generate(notes::catchUpSystemPrompt(), notes::catchUpUserPrompt(lines),
+                                               notes::catchUpGrammar(), 400,
+                                               [](double f) { progress(f, "Catching up"); }, &error);
+        if (g_abort) {
+            emitEvent({{"type", "cancelled"}});
+            return 3;
+        }
+        if (raw.isEmpty())
+            fail(error);
+        result = notes::validateCatchUp(raw, int(lines.size()));
+    } else {
+        const QJsonObject raw = model.generate(notes::liveAskSystemPrompt(),
+                                               notes::liveAskUserPrompt(question, lines), notes::askGrammar(), 400,
+                                               [](double f) { progress(f, "Thinking"); }, &error);
+        if (g_abort) {
+            emitEvent({{"type", "cancelled"}});
+            return 3;
+        }
+        if (raw.isEmpty())
+            fail(error);
+        result = notes::validateAnswer(raw, int(lines.size()));
+        if (!result["found"].toBool() && result["answer"].toString().isEmpty())
+            result["answer"] = QStringLiteral("That hasn't come up in the meeting so far.");
+        result["question"] = question;
+    }
+    if (!writeJsonFile(output, result, &error))
+        fail("Could not save the answer: " + error);
+    emitEvent({{"type", "done"}});
+    return 0;
+}
+
 int runClassify(Model &model, const QString &notesPath, const QString &foldersPath, const QString &title,
                 const QString &output)
 {
@@ -428,6 +470,7 @@ int main(int argc, char **argv)
     lowerPriority();
 
     QString modelPath, transcriptPath, output, title, question, passagesPath, language, classifyNotes, foldersPath;
+    QString catchUpPath;  // live transcript lines for Catch me up
     QString names;  // names and terms spelled the person's way
     int threads = defaultThreads(), ctx = 8192;
     bool gpu = false;
@@ -454,6 +497,7 @@ int main(int argc, char **argv)
         else if (a == "--threads") threads = std::max(1, next().toInt());
         else if (a == "--ctx") ctx = std::max(2048, next().toInt());
         else if (a == "--gpu") gpu = true;
+        else if (a == "--catchup") catchUpPath = next();
         else if (a == "--version") {
             std::printf("afterline-summarizer %s\n", AFTERLINE_VERSION);
             return 0;
@@ -461,10 +505,11 @@ int main(int argc, char **argv)
             // handled by installSignalHandlers()
         } else { usage(); return 2; }
     }
-    const bool ask = !question.isEmpty();
+    const bool catchUp = !catchUpPath.isEmpty();
+    const bool ask = !question.isEmpty() && !catchUp;
     const bool classify = !classifyNotes.isEmpty();
     if (modelPath.isEmpty() || output.isEmpty() ||
-        (classify ? foldersPath.isEmpty() : ask ? passagesPath.isEmpty() : transcriptPath.isEmpty())) {
+        (!catchUp && (classify ? foldersPath.isEmpty() : ask ? passagesPath.isEmpty() : transcriptPath.isEmpty()))) {
         usage();
         return 2;
     }
@@ -478,6 +523,8 @@ int main(int argc, char **argv)
     if (!model.load(modelPath, ctx, threads, gpu, &error))
         fail(error);
 
+    if (catchUp)
+        return runCatchUp(model, question, catchUpPath, output);
     if (ask)
         return runAsk(model, question, passagesPath, output);
     if (classify)

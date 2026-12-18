@@ -82,6 +82,18 @@ void attachTimes(QJsonObject &notes, const std::vector<Line> &all);
 
 QJsonObject validateAnswer(const QJsonObject &raw, int passageCount);
 
+// Catch me up: during a recording, what is going on in the last few minutes
+// of the live transcript. `lines` = [{start, source: microphone|computer, text}].
+QString catchUpSystemPrompt();
+QString catchUpUserPrompt(const QJsonArray &lines);
+QString catchUpGrammar();
+// A question about the live meeting so far (answered with askGrammar()).
+QString liveAskSystemPrompt();
+QString liveAskUserPrompt(const QString &question, const QJsonArray &lines);
+// {now, asked_you, your_move, points:[{text, sources}]}: sources checked
+// against the line count; empty fields mean "nothing".
+QJsonObject validateCatchUp(const QJsonObject &raw, int lineCount);
+
 // Filing a meeting into one of the person's folders, from its notes.
 QString classifyGrammar(const QStringList &folders);
 QString classifySystemPrompt();
