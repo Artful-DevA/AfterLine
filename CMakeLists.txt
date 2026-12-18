@@ -247,6 +247,9 @@ if(AFTERLINE_BUILD_TESTS)
   target_include_directories(test_transcript PRIVATE engines/summarizer)
   afterline_test(test_storage)
   afterline_test(test_models)
+  # Processing with a fake engine (a shell script): retrying on the processor.
+  afterline_test(test_processing)
+  target_sources(test_processing PRIVATE src/app/Processing.cpp src/app/Settings.cpp src/app/ProcessControl.cpp)
   # Needs a running PipeWire + WirePlumber session; tests/run-pipewire-tests.sh
   # starts a private one with virtual devices. Skips itself when none exists.
   if(WIN32)

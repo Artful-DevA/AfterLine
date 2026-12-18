@@ -120,6 +120,13 @@ private:
     void onExit(int code, QProcess::ExitStatus status);
     void setState(const QString &meetingId, Kind kind, const QString &state, const QString &error = {});
     int threads() const;
+    // The graphics card, unless the setting is off or an engine crashed on
+    // it this session (then the processor does the rest of the work).
+    bool useGpu() const;
+    bool m_gpuCrashed = false;
+    // A job whose engine crashed on the graphics card: true if it was put
+    // back in line to run on the processor.
+    bool retryOnProcessor(const Job &job, QProcess::ExitStatus status, QQueue<Job> &queue);
 
     MeetingStore &m_store;
     Settings &m_settings;

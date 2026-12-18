@@ -82,21 +82,30 @@ jobs:
       - name: Graphics card check, software Vulkan card (Mesa lavapipe)
         shell: pwsh
         run: |
-          $mesa = "mesa3d-26.3.2-release-msvc.7z"
-          Invoke-WebRequest "https://github.com/pal1000/mesa-dist-win/releases/download/26.3.2/$mesa" -OutFile $mesa
-          if ((Get-FileHash $mesa -Algorithm SHA256).Hash -ne "C84F03AB5732298821E9D72C9D459F5301A1F1A98CE9A195F0E5FABFC8056D08") { throw "Mesa: wrong checksum" }
-          7z x -omesa $mesa x64/vulkan_lvp.dll x64/lvp_icd.x86_64.json | Out-Null
-          # Registered like a real driver: the build machine runs as administrator, and
-          # the Vulkan loader ignores VK_DRIVER_FILES in elevated programs.
-          $icd = (Resolve-Path mesa/x64/lvp_icd.x86_64.json).Path
-          New-Item -Path "HKLM:\SOFTWARE\Khronos\Vulkan\Drivers" -Force | Out-Null
-          New-ItemProperty -Path "HKLM:\SOFTWARE\Khronos\Vulkan\Drivers" -Name $icd -Value 0 -PropertyType DWord -Force | Out-Null
-          $env:GGML_VK_VISIBLE_DEVICES = "0"
+          # Two driver versions: 25.2 (as on the Linux check) and the newest.
+          $versions = @{ "25.2.8" = "E47CFE0BE35F0C40C3D488C0E965D10656154ED55CFDFE4F4D79D4395672DC02";
+                         "26.3.2" = "C84F03AB5732298821E9D72C9D459F5301A1F1A98CE9A195F0E5FABFC8056D08" }
           # A Vulkan loader normally comes with the graphics driver; this machine has none.
           if (-not (Test-Path "$env:WINDIR\System32\vulkan-1.dll")) { $env:PATH = (Resolve-Path vkloader).Path + ";" + $env:PATH }
-          python tests/gpu_check.py --engines dist/AfterLine/lib/afterline --whisper models/ggml-base-q5_1.bin `
-            --vad models/ggml-silero-v6.2.0.bin --llm models/Qwen3-0.6B-Q8_0.gguf --report gpu-lavapipe.txt
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:GGML_VK_VISIBLE_DEVICES = "0"
+          $failed = @()
+          foreach ($v in "25.2.8", "26.3.2") {
+            Write-Host "=== Mesa $v"
+            $mesa = "mesa3d-$v-release-msvc.7z"
+            Invoke-WebRequest "https://github.com/pal1000/mesa-dist-win/releases/download/$v/$mesa" -OutFile $mesa
+            if ((Get-FileHash $mesa -Algorithm SHA256).Hash -ne $versions[$v]) { throw "Mesa ${v}: wrong checksum" }
+            7z x -o"mesa-$v" $mesa x64/vulkan_lvp.dll x64/lvp_icd.x86_64.json | Out-Null
+            # Registered like a real driver: the build machine runs as administrator, and
+            # the Vulkan loader ignores VK_DRIVER_FILES in elevated programs.
+            Remove-Item -Path "HKLM:\SOFTWARE\Khronos\Vulkan\Drivers" -Recurse -ErrorAction SilentlyContinue
+            New-Item -Path "HKLM:\SOFTWARE\Khronos\Vulkan\Drivers" -Force | Out-Null
+            $icd = (Resolve-Path "mesa-$v/x64/lvp_icd.x86_64.json").Path
+            New-ItemProperty -Path "HKLM:\SOFTWARE\Khronos\Vulkan\Drivers" -Name $icd -Value 0 -PropertyType DWord -Force | Out-Null
+            python tests/gpu_check.py --engines dist/AfterLine/lib/afterline --whisper models/ggml-base-q5_1.bin `
+              --vad models/ggml-silero-v6.2.0.bin --llm models/Qwen3-0.6B-Q8_0.gguf --report "gpu-mesa-$v.txt"
+            if ($LASTEXITCODE -ne 0) { $failed += $v }
+          }
+          if ($failed) { Write-Host "Failed with Mesa: $failed"; exit 1 }
       - name: Version
         id: version
         run: echo "version=$(sed -n 's/^project(AfterLine VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"

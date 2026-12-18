@@ -257,6 +257,12 @@ def main():
     def valid(r):
         return r.code == 0 and r.output is not None and "now" in r.output and "points" in r.output
 
+    def on_topic(r):
+        # Every line is the "ask not what your country can do for you" quote:
+        # notes that never mention it are garbage, however well formed.
+        text = json.dumps(r.output or {}).lower()
+        return "countr" in text or "american" in text
+
     s_cpu = summarize(eng, models, cu, os.path.join(tmp, "s-cpu.json"), "cpu")
     check("on the processor", valid(s_cpu), f"{s_cpu.seconds:.1f} s" if valid(s_cpu) else s_cpu.tail())
     s_gpu = summarize(eng, models, cu, os.path.join(tmp, "s-gpu.json"), "gpu")
@@ -265,6 +271,9 @@ def main():
     else:
         check("on the graphics card", valid(s_gpu) and s_gpu.device != "",
               f"{layers_line(s_gpu)}, {s_gpu.seconds:.1f} s" if valid(s_gpu) else s_gpu.tail())
+    if valid(s_gpu) and s_gpu.device:
+        if not check("notes from the card are about what was said", on_topic(s_gpu)):
+            say("    " + json.dumps(s_gpu.output)[:300])
     if IS_MAC and s_gpu.device:
         say("  (Macs share memory with the graphics: the whole model always goes there, so the small-card")
         say("  checks don't apply.)")
@@ -273,7 +282,7 @@ def main():
         model_mb = os.path.getsize(models[1]) // (1024 * 1024)
         part = summarize(eng, models, cu, os.path.join(tmp, "s-part.json"), "gpu",
                          {"AFTERLINE_GPU_FREE_MB": str(600 + model_mb * 6 // 10)})
-        if not check("small card: part of the model on the card", valid(part) and " of " in layers_line(part),
+        if not check("small card: part of the model on the card", valid(part) and on_topic(part) and " of " in layers_line(part),
                      layers_line(part)):
             say(f"    exit code {part.code}, output: {json.dumps(part.output)[:300]}")
             say("    " + part.tail().replace("\n", "\n    "))

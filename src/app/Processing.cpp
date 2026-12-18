@@ -161,7 +161,7 @@ bool Processing::transcribe(const QString &meetingId, QString *error)
         job.args << "--prompt" << words;
     if (threads() > 0)
         job.args << "--threads" << QString::number(threads());
-    if (m_settings.useGpu())
+    if (useGpu())
         job.args << "--gpu";
     if (m.hasComputerAudio())
         job.args << "--track"
@@ -214,7 +214,7 @@ bool Processing::writeNotes(const QString &meetingId, QString *error)
         job.args << "--names" << words;
     if (threads() > 0)
         job.args << "--threads" << QString::number(threads());
-    if (m_settings.useGpu())
+    if (useGpu())
         job.args << "--gpu";
     enqueue(job);
     return true;
@@ -309,7 +309,7 @@ bool Processing::ask(const QString &requestId, const QString &question, const QS
              << job.output << "--ctx" << "6144";
     if (threads() > 0)
         job.args << "--threads" << QString::number(threads());
-    if (m_settings.useGpu())
+    if (useGpu())
         job.args << "--gpu";
     // Store the passages so the UI can resolve citations.
     m_lastPassages[requestId] = passages;
@@ -350,7 +350,7 @@ bool Processing::catchUp(const QString &requestId, const QJsonArray &lines, cons
         job.args << "--ask" << question.trimmed();
     if (threads() > 0)
         job.args << "--threads" << QString::number(threads());
-    if (m_settings.useGpu())
+    if (useGpu())
         job.args << "--gpu";
     m_askQueue.enqueue(job);
     startAsk();
@@ -386,7 +386,7 @@ bool Processing::organize(const QString &meetingId)
              << "--title" << m.title << "--output" << job.output << "--ctx" << "4096";
     if (threads() > 0)
         job.args << "--threads" << QString::number(threads());
-    if (m_settings.useGpu())
+    if (useGpu())
         job.args << "--gpu";
     m_queue.enqueue(job);
     Q_EMIT queueChanged();
@@ -544,6 +544,29 @@ void Processing::onLine(const QByteArray &line)
     }
 }
 
+bool Processing::useGpu() const { return m_settings.useGpu() && !m_gpuCrashed; }
+
+bool Processing::retryOnProcessor(const Job &job, QProcess::ExitStatus status, QQueue<Job> &queue)
+{
+    if (status != QProcess::CrashExit || !job.args.contains("--gpu"))
+        return false;
+    // Graphics drivers have bugs too: the same job again on the processor,
+    // and no graphics card for the rest of this session.
+    m_gpuCrashed = true;
+    Job again = job;
+    again.args.removeAll("--gpu");
+    again.args << "--cpu";
+    if (again.kind == Kind::Transcript && !again.args.contains("--resume") &&
+        QFileInfo::exists(again.output + ".partial"))
+        again.args << "--resume";
+    QFile log(logsDir() + "/engines.log");
+    if (log.open(QIODevice::Append))
+        log.write("== the engine crashed on the graphics card; trying again on the processor\n");
+    m_settings.setLastDevice({});
+    queue.prepend(again);
+    return true;
+}
+
 void Processing::onExit(int code, QProcess::ExitStatus status)
 {
     QProcess *proc = m_proc;
@@ -568,6 +591,12 @@ void Processing::onExit(int code, QProcess::ExitStatus status)
         else
             m_queue.insert(at, again);
         setState(job.meetingId, job.kind, again.kind == Kind::Organize ? QString() : QStringLiteral("queued"));
+        Q_EMIT queueChanged();
+        startNext();
+        return;
+    }
+    if (!ok && !m_cancelled && retryOnProcessor(job, status, m_queue)) {
+        setState(job.meetingId, job.kind, job.kind == Kind::Organize ? QString() : QStringLiteral("queued"));
         Q_EMIT queueChanged();
         startNext();
         return;
@@ -752,6 +781,10 @@ void Processing::onAskExit(int code, QProcess::ExitStatus status)
     proc->deleteLater();
     const Job job = m_askJob;
     const bool ok = !m_askCancelled && status == QProcess::NormalExit && code == 0 && QFileInfo::exists(job.output);
+    if (!ok && !m_askCancelled && retryOnProcessor(job, status, m_askQueue)) {
+        startAsk();
+        return;
+    }
     QString error = m_askError;
     if (m_askCancelled)
         error = tr("Stopped.");
