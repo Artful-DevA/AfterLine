@@ -63,6 +63,35 @@ jobs:
             dist/AfterLine/lib/afterline/$e/afterline-$e.exe --version
           done
           ls dist/AfterLine/bin
+      # The graphics card checks (tests/gpu_check.py) on the packaged engines:
+      # first as on a computer without a graphics driver, then with Mesa's
+      # software Vulkan driver standing in for a card.
+      - uses: actions/cache@v4
+        with:
+          path: models
+          key: engine-test-models-v1
+      - name: Test models, and a Vulkan loader for the software card
+        run: |
+          tests/get-test-models.sh models
+          ls dist/AfterLine/lib/afterline/*/ | grep -i -E 'vulkan|ggml' || true
+          mkdir -p vkloader && { cp /ucrt64/bin/*vulkan-1.dll vkloader/ || true; }
+      - name: Graphics card check, no graphics driver
+        shell: pwsh
+        run: python tests/gpu_check.py --engines dist/AfterLine/lib/afterline --whisper models/ggml-base-q5_1.bin
+          --vad models/ggml-silero-v6.2.0.bin --llm models/Qwen3-0.6B-Q8_0.gguf --expect-cpu --report gpu-none.txt
+      - name: Graphics card check, software Vulkan card (Mesa lavapipe)
+        shell: pwsh
+        run: |
+          $mesa = "mesa3d-26.3.2-release-msvc.7z"
+          Invoke-WebRequest "https://github.com/pal1000/mesa-dist-win/releases/download/26.3.2/$mesa" -OutFile $mesa
+          if ((Get-FileHash $mesa -Algorithm SHA256).Hash -ne "C84F03AB5732298821E9D72C9D459F5301A1F1A98CE9A195F0E5FABFC8056D08") { throw "Mesa: wrong checksum" }
+          7z x -omesa $mesa x64/vulkan_lvp.dll x64/lvp_icd.x86_64.json | Out-Null
+          $env:VK_DRIVER_FILES = (Resolve-Path mesa/x64/lvp_icd.x86_64.json).Path
+          $env:GGML_VK_VISIBLE_DEVICES = "0"
+          if (-not (Test-Path "$env:WINDIR\System32\vulkan-1.dll")) { $env:PATH = (Resolve-Path vkloader).Path + ";" + $env:PATH }
+          python tests/gpu_check.py --engines dist/AfterLine/lib/afterline --whisper models/ggml-base-q5_1.bin `
+            --vad models/ggml-silero-v6.2.0.bin --llm models/Qwen3-0.6B-Q8_0.gguf --report gpu-lavapipe.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Version
         id: version
         run: echo "version=$(sed -n 's/^project(AfterLine VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)" >> "$GITHUB_OUTPUT"

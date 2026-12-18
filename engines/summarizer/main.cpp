@@ -64,24 +64,27 @@ public:
         m_cp.n_threads = threads;
         m_cp.n_threads_batch = threads;
         m_cp.no_perf = true;
-#ifdef __APPLE__
-        Q_UNUSED(gpu);
-        llama_model_params mp = llama_model_default_params();
-        mp.n_gpu_layers = 999;  // Metal: Apple silicon shares memory with the GPU
-        return open(mp, error);
-#else
         if (gpu) {
             const Gpu card = pickGpu();
+#ifdef __APPLE__
+            // Apple silicon shares its memory with the graphics: the whole
+            // model goes there, and the processor takes over if that fails.
+            const int layers = card.valid() ? 999 : 0;
+#else
             const int layers = card.valid() ? layersThatFit(card) : 0;
+#endif
             if (layers > 0) {
-                std::fprintf(stderr, "summarizer: using %s for %d of %d layers (%zu MB free)\n",
-                             qPrintable(card.name), std::min(layers, m_layers), m_layers,
-                             card.freeBytes / (1024 * 1024));
+                if (layers > m_layers)
+                    std::fprintf(stderr, "summarizer: using %s for all layers (%zu MB free)\n",
+                                 qPrintable(card.name), card.freeBytes / (1024 * 1024));
+                else
+                    std::fprintf(stderr, "summarizer: using %s for %d of %d layers (%zu MB free)\n",
+                                 qPrintable(card.name), layers, m_layers, card.freeBytes / (1024 * 1024));
                 m_devices = {ggml_backend_dev_t(card.device), nullptr};
                 llama_model_params mp = llama_model_default_params();
                 mp.devices = m_devices.data();
                 mp.n_gpu_layers = layers;
-                if (open(mp, error)) {
+                if (!simulateGpuFailure("load") && open(mp, error)) {
                     m_onGpu = true;
                     emitEvent({{"type", "device"}, {"name", card.name}});
                     return true;
@@ -96,7 +99,6 @@ public:
             }
         }
         return openOnCpu(error);
-#endif
     }
 
     // After the graphics card failed partway: the same model on the processor.
@@ -168,7 +170,8 @@ public:
             if (g_abort)
                 return {};
             const int k = std::min(batch, n - i);
-            if (llama_decode(m_ctx, llama_batch_get_one(tokens.data() + i, k)) != 0) {
+            if ((m_onGpu && simulateGpuFailure("run")) ||
+                llama_decode(m_ctx, llama_batch_get_one(tokens.data() + i, k)) != 0) {
                 m_decodeFailed = true;
                 *error = "The notes model failed while reading the transcript.";
                 return {};
@@ -355,7 +358,7 @@ void usage()
                "       afterline-summarizer --model FILE --ask QUESTION --passages FILE --output FILE\n"
                "       afterline-summarizer --model FILE --classify NOTES --folders FILE [--title T] --output FILE\n"
                "       afterline-summarizer --model FILE --catchup LINES [--ask QUESTION] --output FILE\n"
-               "       [--threads N] [--ctx TOKENS] [--language CODE] [--gpu]\n", stderr);
+               "       [--threads N] [--ctx TOKENS] [--language CODE] [--gpu] [--cpu]\n", stderr);
 }
 
 QJsonObject readJson(const QString &path)
@@ -473,7 +476,7 @@ int main(int argc, char **argv)
     QString catchUpPath;  // live transcript lines for Catch me up
     QString names;  // names and terms spelled the person's way
     int threads = defaultThreads(), ctx = 8192;
-    bool gpu = false;
+    bool gpu = false, cpu = false;
     const QStringList args = app.arguments();
     for (int i = 1; i < args.size(); ++i) {
         const QString a = args[i];
@@ -497,6 +500,7 @@ int main(int argc, char **argv)
         else if (a == "--threads") threads = std::max(1, next().toInt());
         else if (a == "--ctx") ctx = std::max(2048, next().toInt());
         else if (a == "--gpu") gpu = true;
+        else if (a == "--cpu") cpu = true;  // never the graphics card (Macs included)
         else if (a == "--catchup") catchUpPath = next();
         else if (a == "--version") {
             std::printf("afterline-summarizer %s\n", AFTERLINE_VERSION);
@@ -520,7 +524,10 @@ int main(int argc, char **argv)
     progress(0, "Loading the notes model");
     Model model;
     QString error;
-    if (!model.load(modelPath, ctx, threads, gpu, &error))
+#ifdef __APPLE__
+    gpu = true;  // Metal on every Mac AfterLine runs on
+#endif
+    if (!model.load(modelPath, ctx, threads, gpu && !cpu, &error))
         fail(error);
 
     if (catchUp)

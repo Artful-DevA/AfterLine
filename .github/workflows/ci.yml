@@ -83,6 +83,39 @@ jobs:
           assert 1.5 < d["segments"][0]["start"] < 3.0, d["segments"][0]["start"]
           PY
 
+  gpu:
+    name: Graphics card (Vulkan on a software card)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build pkg-config qt6-base-dev libpipewire-0.3-dev \
+            libopus-dev libogg-dev libsqlite3-dev libvulkan-dev glslc spirv-headers mesa-vulkan-drivers
+      - name: Build the engines with Vulkan
+        run: |
+          for e in transcriber summarizer; do
+            cmake -S engines/$e -B eng-$e -G Ninja -DCMAKE_BUILD_TYPE=Release -DAFTERLINE_VULKAN=ON
+            cmake --build eng-$e
+            mkdir -p engines-test && ln -sfn "$PWD/eng-$e/stage" engines-test/$e
+          done
+      - uses: actions/cache@v4
+        with:
+          path: models
+          key: engine-test-models-v1
+      - name: Download and verify models
+        run: tests/get-test-models.sh models
+      # Without a card (the software card is hidden from ggml unless asked for).
+      - name: No graphics card
+        run: python3 tests/gpu_check.py --engines engines-test --whisper models/ggml-base-q5_1.bin
+          --vad models/ggml-silero-v6.2.0.bin --llm models/Qwen3-0.6B-Q8_0.gguf --expect-cpu
+      - name: A graphics card (Mesa's software Vulkan driver)
+        env:
+          GGML_VK_VISIBLE_DEVICES: "0"
+        run: python3 tests/gpu_check.py --engines engines-test --whisper models/ggml-base-q5_1.bin
+          --vad models/ggml-silero-v6.2.0.bin --llm models/Qwen3-0.6B-Q8_0.gguf
+
   fedora:
     name: Build and test (Fedora)
     runs-on: ubuntu-24.04

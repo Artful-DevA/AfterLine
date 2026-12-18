@@ -673,7 +673,7 @@ void usage()
 {
     std::fputs("usage: afterline-transcriber --model FILE --track SOURCE=FILE... --output FILE\n"
                "       [--vad FILE] [--language CODE|auto] [--threads N] [--quality fast|balanced|accurate]\n"
-               "       [--resume] [--gpu] [--prompt \"Name, Term, ...\"]\n"
+               "       [--resume] [--gpu] [--cpu] [--prompt \"Name, Term, ...\"]\n"
                "       afterline-transcriber --live --model FILE --track SOURCE=FILE... [options]\n", stderr);
 }
 
@@ -687,7 +687,7 @@ int main(int argc, char **argv)
 
     QString modelPath, vadPath, output, language = "auto", quality = "balanced";
     int threads = defaultThreads();
-    bool resume = false, gpu = false, live = false;
+    bool resume = false, gpu = false, cpu = false, live = false;
     std::vector<Track> tracks;
     const QStringList args = app.arguments();
     for (int i = 1; i < args.size(); ++i) {
@@ -708,6 +708,7 @@ int main(int argc, char **argv)
         else if (a == "--prompt") g_promptLine = next().simplified();
         else if (a == "--resume") resume = true;
         else if (a == "--gpu") gpu = true;
+        else if (a == "--cpu") cpu = true;  // never the graphics card (Macs included)
         else if (a == "--live") live = true;
         else if (a == "--track") {
             const QString v = next();
@@ -780,12 +781,13 @@ int main(int argc, char **argv)
     whisper_context_params cparams = whisper_context_default_params();
 #ifdef __APPLE__
     gpu = true;  // Metal on every Mac AfterLine runs on
-    cparams.use_gpu = true;
-#else
+#endif
+    if (cpu)
+        gpu = false;
     cparams.use_gpu = false;
     if (gpu) {
-        // A graphics card through Vulkan, when there is one: the same model
-        // and the same results, many times faster than the processor.
+        // The graphics card (Vulkan on Linux and Windows, Metal on a Mac),
+        // when there is one: the same model and the same results, faster.
         const Gpu card = pickGpu();
         if (card.valid()) {
             cparams.use_gpu = true;
@@ -797,9 +799,10 @@ int main(int argc, char **argv)
             std::fputs("transcriber: no graphics card found; using the processor\n", stderr);
         }
     }
-#endif
     const QByteArray modelFile = modelPath.toLocal8Bit();
-    whisper_context *ctx = whisper_init_from_file_with_params(modelFile.constData(), cparams);
+    whisper_context *ctx = cparams.use_gpu && simulateGpuFailure("load")
+                               ? nullptr
+                               : whisper_init_from_file_with_params(modelFile.constData(), cparams);
     if (!ctx && cparams.use_gpu) {
         std::fputs("transcriber: the graphics card could not load the model; using the processor\n", stderr);
         cparams.use_gpu = false;
@@ -938,7 +941,9 @@ int main(int argc, char **argv)
                     if (piece.size() < size_t(kRate) + 1600)
                         piece.resize(size_t(kRate) + 1600, 0.f);
                     state.stage = label;
-                    int rc = whisper_full(ctx, params, piece.data(), int(piece.size()));
+                    int rc = cparams.use_gpu && simulateGpuFailure("run")
+                                 ? -1
+                                 : whisper_full(ctx, params, piece.data(), int(piece.size()));
                     if (rc != 0 && !g_abort && fallBackToCpu())
                         rc = whisper_full(ctx, params, piece.data(), int(piece.size()));
                     if (rc != 0) {

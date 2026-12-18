@@ -51,6 +51,17 @@ jobs:
           done
           dist/AfterLine.app/Contents/MacOS/AfterLine --version
           ls dist/AfterLine.app/Contents/MacOS dist/AfterLine.app/Contents/Frameworks
+      # The graphics card checks (tests/gpu_check.py) on the bundled engines,
+      # on the build machine's Metal graphics.
+      - uses: actions/cache@v4
+        with:
+          path: models
+          key: engine-test-models-v1
+      - name: Graphics card check (Metal)
+        run: |
+          tests/get-test-models.sh models
+          python3 tests/gpu_check.py --engines dist/AfterLine.app/Contents/MacOS/engines \
+            --whisper models/ggml-base-q5_1.bin --vad models/ggml-silero-v6.2.0.bin --llm models/Qwen3-0.6B-Q8_0.gguf
       - uses: actions/upload-artifact@v4
         with:
           name: macos-dmg

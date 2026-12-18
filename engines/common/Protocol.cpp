@@ -181,4 +181,14 @@ Gpu pickGpu()
     return best;
 }
 
+bool simulateGpuFailure(const char *stage)
+{
+    static bool done = false;
+    if (done || qEnvironmentVariable("AFTERLINE_GPU_FAIL") != QLatin1String(stage))
+        return false;
+    done = true;
+    std::fprintf(stderr, "engine: pretending the graphics card failed (%s)\n", stage);
+    return true;
+}
+
 }  // namespace engine

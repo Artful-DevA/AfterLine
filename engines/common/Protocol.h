@@ -45,4 +45,9 @@ struct Gpu {
 // into the processor. Invalid when there is none (or no Vulkan driver).
 Gpu pickGpu();
 
+// For testing the fallbacks without a broken card: AFTERLINE_GPU_FAIL=load
+// makes loading the model on the card fail, =run makes the first piece of
+// work on the card fail. True once for the matching stage, then false.
+bool simulateGpuFailure(const char *stage);
+
 }  // namespace engine
