@@ -1,6 +1,7 @@
 name: Packages
 
-# Builds the installable packages for every supported distribution (each in a
+# Builds the installable packages for every supported distribution, plus the
+# Windows installer and the Mac DMG (windows.yml and macos.yml) (each in a
 # clean container of that distribution, with all tests as a gate), installs
 # every package into a *fresh* container and runs it, and publishes a GitHub
 # Release with checksums when a version tag (v0.2.0, ...) is pushed, or when
@@ -106,6 +107,16 @@ jobs:
           name: appimage
           path: dist/*.AppImage
 
+  windows:
+    name: Windows
+    uses: ./.github/workflows/windows.yml
+
+  macos:
+    name: macOS
+    uses: ./.github/workflows/macos.yml
+    permissions:
+      contents: write  # macos.yml asks for it for its own test releases; unused here
+
   # Every package is installed into a clean container of its distribution
   # (not the one it was built in) and must start and run its engines.
   install-test:
@@ -179,7 +190,7 @@ jobs:
   release:
     name: Publish release
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish)
-    needs: [install-test]
+    needs: [install-test, windows, macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

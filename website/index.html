@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f7f3ec">
-<title>AfterLine · Private meeting notes for Linux</title>
-<meta name="description" content="AfterLine records your meetings on Linux and writes a full transcript and clear notes, entirely on your computer. No account, no cloud.">
-<meta property="og:title" content="AfterLine · Private meeting notes for Linux">
-<meta property="og:description" content="Private, offline meeting recorder for Linux, with transcripts and notes.">
+<title>AfterLine · Private meeting notes for Linux, Windows and Mac</title>
+<meta name="description" content="AfterLine records your meetings on Linux, Windows and Mac and writes a full transcript and clear notes, entirely on your computer. No account, no cloud.">
+<meta property="og:title" content="AfterLine · Private meeting notes for Linux, Windows and Mac">
+<meta property="og:description" content="Private, offline meeting recorder for Linux, Windows and Mac, with transcripts and notes.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://afterline-linux.netlify.app/">
 <meta property="og:image" content="https://afterline-linux.netlify.app/screenshots/notes.png">
@@ -25,6 +25,7 @@
   <nav aria-label="Main">
     <a href="#features">Features</a>
     <a href="#security">Security</a>
+    <a href="#beta">Beta</a>
     <a href="#download">Download</a>
     <a href="https://github.com/Artful-DevA/AfterLine">GitHub ↗</a>
   </nav>
@@ -32,7 +33,7 @@
 
 <main id="top">
   <section class="hero wrap">
-    <p class="eyebrow"><span>Linux</span> · <span>Source available</span> · <span>Private by design</span></p>
+    <p class="eyebrow"><span>Linux · Windows · Mac</span> · <span>Source available</span> · <span>Private by design</span></p>
     <h1>Be in the meeting,<br> <em>not in your notes.</em></h1>
     <p class="lead">AfterLine records your meetings from Zoom, Teams, Meet in your browser, Discord or any other app,
       then writes a full transcript and clear notes, all on your own computer.</p>
@@ -40,7 +41,7 @@
       <a class="button primary" id="hero-download" href="#download">Download AfterLine</a>
       <a class="button secondary" href="https://github.com/Artful-DevA/AfterLine">View on GitHub ↗</a>
     </div>
-    <p class="fine">Ubuntu · Linux Mint · Pop!_OS · Zorin OS · Debian · Fedora · Arch · EndeavourOS · Manjaro · AppImage</p>
+    <p class="fine">Windows 10 and 11 · Mac with Apple chip · Ubuntu · Linux Mint · Pop!_OS · Zorin OS · Debian · Fedora · Arch · AppImage</p>
     <div class="specs" aria-label="AfterLine at a glance">
       <div><span>Records</span><strong>Any app, or the whole computer</strong></div>
       <div><span>Use it with</span><strong>Zoom, Meet, Teams, Discord</strong></div>
@@ -131,8 +132,8 @@
           computer. Meetings are never uploaded.</p>
         <p><strong>No account, no telemetry.</strong> AfterLine does not phone home. The only network access is downloading the
           AI models, once, when you ask, from Hugging Face; each file is checked against a published checksum.</p>
-        <p><strong>Your files, in plain folders.</strong> Meetings live in <code>~/.local/share/AfterLine/meetings</code> as
-          Ogg Opus audio, JSON and Markdown. Delete a meeting and it goes to your trash.</p>
+        <p><strong>Your files, in plain folders.</strong> Meetings live in a normal folder on your computer, as Ogg Opus
+          audio, JSON and Markdown. Open it or move it from Settings. Delete a meeting and it goes to your trash.</p>
         <p><strong>Check it yourself.</strong> After setup, turn off Wi‑Fi: recording, transcription, notes and search all keep
           working. The source code is open for anyone to audit.</p>
         <p class="muted">Recordings are not encrypted by AfterLine; use your system's disk encryption on shared or portable
@@ -150,56 +151,142 @@
   <section id="download" class="download">
     <div class="wrap">
       <div class="title-row">
-        <div><p class="eyebrow">Download</p><h2>Pick your <em>Linux.</em></h2></div>
+        <div><p class="eyebrow">Download</p><h2>Get it for <em>your computer.</em></h2></div>
         <div id="version" class="version" hidden></div>
       </div>
-      <p class="lead left">Download the file for your distribution and open it with your software installer. On first launch,
-        AfterLine helps you download its offline speech model (190 MB) and, optionally, its notes model (2.5 GB).</p>
+      <p class="lead left">Free to download and use. On first launch, AfterLine helps you download its offline speech model
+        (190 MB) and, optionally, its notes model (2.5 GB). After that it works without internet.</p>
       <div id="release-status" class="status" role="status" aria-live="polite">Checking GitHub Releases…</div>
-      <div id="detected" class="detected" hidden></div>
 
-      <div class="distros">
-        <div class="distro" data-family="ubuntu">
-          <h3>Ubuntu</h3>
-          <a class="dl" data-target="ubuntu-26.04" href="/download/ubuntu-26.04">Ubuntu 26.04 <span>.deb</span></a>
-          <a class="dl" data-target="ubuntu-24.04" href="/download/ubuntu-24.04">Ubuntu 24.04 <span>.deb</span></a>
-          <a class="dl" data-target="ubuntu-22.04" href="/download/ubuntu-22.04">Ubuntu 22.04 <span>.deb</span></a>
+      <div class="os-tabs" role="tablist" aria-label="Your computer" hidden>
+        <button role="tab" id="tab-linux" aria-controls="os-linux" data-os="linux">Linux</button>
+        <button role="tab" id="tab-windows" aria-controls="os-windows" data-os="windows">Windows</button>
+        <button role="tab" id="tab-mac" aria-controls="os-mac" data-os="mac">Mac</button>
+      </div>
+
+      <div class="os-panel" id="os-linux" role="tabpanel" aria-labelledby="tab-linux">
+        <h3 class="os-title">Linux</h3>
+        <div id="detected" class="detected" hidden></div>
+        <div class="distros">
+          <div class="distro" data-family="ubuntu">
+            <h3>Ubuntu</h3>
+            <a class="dl" data-target="ubuntu-26.04" href="/download/ubuntu-26.04">Ubuntu 26.04 <span>.deb</span></a>
+            <a class="dl" data-target="ubuntu-24.04" href="/download/ubuntu-24.04">Ubuntu 24.04 <span>.deb</span></a>
+            <a class="dl" data-target="ubuntu-22.04" href="/download/ubuntu-22.04">Ubuntu 22.04 <span>.deb</span></a>
+          </div>
+          <div class="distro" data-family="mint">
+            <h3>Linux Mint</h3>
+            <a class="dl" data-target="ubuntu-24.04" href="/download/ubuntu-24.04">Mint 22 <span>.deb</span></a>
+            <a class="dl" data-target="ubuntu-22.04" href="/download/ubuntu-22.04">Mint 21 <span>.deb</span></a>
+          </div>
+          <div class="distro" data-family="pop">
+            <h3>Pop!_OS</h3>
+            <a class="dl" data-target="ubuntu-24.04" href="/download/ubuntu-24.04">Pop!_OS 24.04 <span>.deb</span></a>
+            <a class="dl" data-target="ubuntu-22.04" href="/download/ubuntu-22.04">Pop!_OS 22.04 <span>.deb</span></a>
+          </div>
+          <div class="distro" data-family="zorin">
+            <h3>Zorin OS</h3>
+            <a class="dl" data-target="ubuntu-24.04" href="/download/ubuntu-24.04">Zorin OS 18 <span>.deb</span></a>
+            <a class="dl" data-target="ubuntu-22.04" href="/download/ubuntu-22.04">Zorin OS 17 <span>.deb</span></a>
+          </div>
+          <div class="distro" data-family="debian">
+            <h3>Debian</h3>
+            <a class="dl" data-target="debian-13" href="/download/debian-13">Debian 13 <span>.deb</span></a>
+            <a class="dl" data-target="debian-12" href="/download/debian-12">Debian 12 <span>.deb</span></a>
+          </div>
+          <div class="distro" data-family="fedora">
+            <h3>Fedora</h3>
+            <a class="dl" data-target="fedora-44" href="/download/fedora-44">Fedora 44 <span>.rpm</span></a>
+            <a class="dl" data-target="fedora-43" href="/download/fedora-43">Fedora 43 <span>.rpm</span></a>
+          </div>
+          <div class="distro" data-family="arch">
+            <h3>Arch Linux</h3>
+            <a class="dl" data-target="arch" href="/download/arch">Arch Linux <span>.pkg.tar.zst</span></a>
+            <a class="dl" data-target="arch" href="/download/arch">EndeavourOS <span>.pkg.tar.zst</span></a>
+            <a class="dl" data-target="arch" href="/download/arch">Manjaro <span>.pkg.tar.zst</span></a>
+          </div>
+          <div class="distro" data-family="other">
+            <h3>Any other Linux</h3>
+            <a class="dl" data-target="appimage" href="/download/appimage">AppImage <span>portable</span></a>
+            <p class="hint">Runs without installing. Make it executable and double-click.</p>
+          </div>
         </div>
-        <div class="distro" data-family="mint">
-          <h3>Linux Mint</h3>
-          <a class="dl" data-target="ubuntu-24.04" href="/download/ubuntu-24.04">Mint 22 <span>.deb</span></a>
-          <a class="dl" data-target="ubuntu-22.04" href="/download/ubuntu-22.04">Mint 21 <span>.deb</span></a>
+
+        <details class="all-packages" id="all-packages" hidden>
+          <summary>All files and checksums</summary>
+          <div class="package-list" id="package-list"></div>
+        </details>
+
+        <div class="install-help">
+          <div><strong>.deb</strong><span>Double-click to open in your software center, or <code>sudo apt install ./afterline_*.deb</code></span></div>
+          <div><strong>.rpm</strong><span>Double-click, or <code>sudo dnf install ./afterline-*.rpm</code></span></div>
+          <div><strong>Arch</strong><span><code>sudo pacman -U afterline-*.pkg.tar.zst</code></span></div>
+          <div><strong>AppImage</strong><span><code>chmod +x AfterLine-*.AppImage</code>, then open it</span></div>
         </div>
-        <div class="distro" data-family="pop">
-          <h3>Pop!_OS</h3>
-          <a class="dl" data-target="ubuntu-24.04" href="/download/ubuntu-24.04">Pop!_OS 24.04 <span>.deb</span></a>
-          <a class="dl" data-target="ubuntu-22.04" href="/download/ubuntu-22.04">Pop!_OS 22.04 <span>.deb</span></a>
+
+        <p class="fine left">64-bit (x86-64) · Needs PipeWire (standard on current distributions) · 8 GB of memory, 16 GB recommended for
+          notes · <a data-target="checksums" href="/download/checksums">SHA-256 checksums</a> ·
+          <a href="https://github.com/Artful-DevA/AfterLine/releases">All releases ↗</a></p>
+
+        <details id="pipewire" class="help">
+          <summary>Ubuntu 22.04, Linux Mint 21, Pop!_OS 22.04 and Zorin OS 17</summary>
+          <p>These releases play sound through PulseAudio by default, and AfterLine records through PipeWire (the default on
+            Ubuntu 22.10+, Mint 22, Fedora, Debian 12+ and Arch). AfterLine tells you if this applies to you. To switch, run:</p>
+          <pre><code>sudo apt install pipewire-audio-client-libraries libspa-0.2-bluetooth wireplumber
+  systemctl --user --now disable pulseaudio.service pulseaudio.socket
+  systemctl --user mask pulseaudio
+  systemctl --user --now enable pipewire pipewire-pulse wireplumber</code></pre>
+          <p>then log out and back in.</p>
+        </details>
+        <details class="help">
+          <summary>Computers without internet</summary>
+          <p>Download the model files on another computer and use “Import a model file” in AfterLine's settings. AfterLine
+            verifies each file before using it.</p>
+          <ul>
+            <li>Speech, balanced (recommended): <a href="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin">ggml-small-q5_1.bin</a> (190 MB)</li>
+            <li>Speech, most accurate: <a href="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin">ggml-large-v3-turbo-q5_0.bin</a> (574 MB)</li>
+            <li>Speech detection: <a href="https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin">ggml-silero-v6.2.0.bin</a> (0.9 MB)</li>
+            <li>Notes: <a href="https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf">Qwen3-4B-Instruct-2507-Q4_K_M.gguf</a> (2.5 GB)</li>
+          </ul>
+        </details>
+      </div>
+
+      <div class="os-panel" id="os-windows" role="tabpanel" aria-labelledby="tab-windows">
+        <h3 class="os-title">Windows</h3>
+        <div class="platform">
+          <div class="platform-get">
+            <a class="dl big" data-target="windows" href="/download/windows">Download for Windows <span>.exe</span></a>
+            <p class="req">Windows 11, or Windows 10 version 2004 or newer · 64-bit · 8 GB of memory, 16 GB recommended for notes</p>
+            <p class="new-badge">New. Tell us if anything doesn't work.</p>
+          </div>
+          <ol class="steps">
+            <li><strong>Open the file you downloaded.</strong> It's called AfterLine-…-Setup.exe.</li>
+            <li><strong>If Windows says “Windows protected your PC”</strong>, click <em>More info</em>, then <em>Run anyway</em>.
+              AfterLine is new and not yet signed with a paid certificate, so Windows doesn't recognise it.</li>
+            <li><strong>Click through the installer.</strong> Leave “Launch AfterLine” ticked to open it; it's in the Start menu too.</li>
+            <li><strong>If your own voice isn't recorded</strong>, open Settings → Privacy &amp; security → Microphone and
+              turn on “Let desktop apps access your microphone”.</li>
+          </ol>
         </div>
-        <div class="distro" data-family="zorin">
-          <h3>Zorin OS</h3>
-          <a class="dl" data-target="ubuntu-24.04" href="/download/ubuntu-24.04">Zorin OS 18 <span>.deb</span></a>
-          <a class="dl" data-target="ubuntu-22.04" href="/download/ubuntu-22.04">Zorin OS 17 <span>.deb</span></a>
-        </div>
-        <div class="distro" data-family="debian">
-          <h3>Debian</h3>
-          <a class="dl" data-target="debian-13" href="/download/debian-13">Debian 13 <span>.deb</span></a>
-          <a class="dl" data-target="debian-12" href="/download/debian-12">Debian 12 <span>.deb</span></a>
-        </div>
-        <div class="distro" data-family="fedora">
-          <h3>Fedora</h3>
-          <a class="dl" data-target="fedora-44" href="/download/fedora-44">Fedora 44 <span>.rpm</span></a>
-          <a class="dl" data-target="fedora-43" href="/download/fedora-43">Fedora 43 <span>.rpm</span></a>
-        </div>
-        <div class="distro" data-family="arch">
-          <h3>Arch Linux</h3>
-          <a class="dl" data-target="arch" href="/download/arch">Arch Linux <span>.pkg.tar.zst</span></a>
-          <a class="dl" data-target="arch" href="/download/arch">EndeavourOS <span>.pkg.tar.zst</span></a>
-          <a class="dl" data-target="arch" href="/download/arch">Manjaro <span>.pkg.tar.zst</span></a>
-        </div>
-        <div class="distro" data-family="other">
-          <h3>Any other Linux</h3>
-          <a class="dl" data-target="appimage" href="/download/appimage">AppImage <span>portable</span></a>
-          <p class="hint">Runs without installing. Make it executable and double-click.</p>
+      </div>
+
+      <div class="os-panel" id="os-mac" role="tabpanel" aria-labelledby="tab-mac">
+        <h3 class="os-title">Mac</h3>
+        <div class="platform">
+          <div class="platform-get">
+            <a class="dl big" data-target="mac" href="/download/mac">Download for Mac <span>.dmg</span></a>
+            <p class="req">A Mac with an Apple chip (M1 or newer) · macOS 15 Sequoia or newer · 16 GB recommended for notes</p>
+            <p class="new-badge">New. Tell us if anything doesn't work.</p>
+          </div>
+          <ol class="steps">
+            <li><strong>Open the file you downloaded</strong> and drag AfterLine onto the Applications folder.</li>
+            <li><strong>Open AfterLine from Applications.</strong> The first time, macOS says it can't check the app. Click
+              <em>Done</em>. AfterLine isn't notarized by Apple yet; it is safe.</li>
+            <li><strong>Open System Settings → Privacy &amp; Security</strong>, scroll down and click <em>Open Anyway</em>
+              next to “AfterLine was blocked”. Click <em>Open Anyway</em> again and enter your Mac password.</li>
+            <li><strong>Allow the microphone and system audio</strong> when you first record. Both are needed to hear the
+              whole call.</li>
+          </ol>
         </div>
       </div>
 
@@ -207,39 +294,23 @@
         <summary>All files and checksums</summary>
         <div class="package-list" id="package-list"></div>
       </details>
+    </div>
+  </section>
 
-      <div class="install-help">
-        <div><strong>.deb</strong><span>Double-click to open in your software center, or <code>sudo apt install ./afterline_*.deb</code></span></div>
-        <div><strong>.rpm</strong><span>Double-click, or <code>sudo dnf install ./afterline-*.rpm</code></span></div>
-        <div><strong>Arch</strong><span><code>sudo pacman -U afterline-*.pkg.tar.zst</code></span></div>
-        <div><strong>AppImage</strong><span><code>chmod +x AfterLine-*.AppImage</code>, then open it</span></div>
-      </div>
-
-      <p class="fine left">x86-64 · Needs PipeWire (standard on current distributions) · 8 GB of memory, 16 GB recommended for
-        notes · <a data-target="checksums" href="/download/checksums">SHA-256 checksums</a> ·
-        <a href="https://github.com/Artful-DevA/AfterLine/releases">All releases ↗</a></p>
-
-      <details id="pipewire" class="help">
-        <summary>Ubuntu 22.04, Linux Mint 21, Pop!_OS 22.04 and Zorin OS 17</summary>
-        <p>These releases play sound through PulseAudio by default, and AfterLine records through PipeWire (the default on
-          Ubuntu 22.10+, Mint 22, Fedora, Debian 12+ and Arch). AfterLine tells you if this applies to you. To switch, run:</p>
-        <pre><code>sudo apt install pipewire-audio-client-libraries libspa-0.2-bluetooth wireplumber
-systemctl --user --now disable pulseaudio.service pulseaudio.socket
-systemctl --user mask pulseaudio
-systemctl --user --now enable pipewire pipewire-pulse wireplumber</code></pre>
-        <p>then log out and back in.</p>
-      </details>
-      <details class="help">
-        <summary>Computers without internet</summary>
-        <p>Download the model files on another computer and use “Import a model file” in AfterLine's settings. AfterLine
-          verifies each file before using it.</p>
-        <ul>
-          <li>Speech, balanced (recommended): <a href="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin">ggml-small-q5_1.bin</a> (190 MB)</li>
-          <li>Speech, most accurate: <a href="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin">ggml-large-v3-turbo-q5_0.bin</a> (574 MB)</li>
-          <li>Speech detection: <a href="https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin">ggml-silero-v6.2.0.bin</a> (0.9 MB)</li>
-          <li>Notes: <a href="https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf">Qwen3-4B-Instruct-2507-Q4_K_M.gguf</a> (2.5 GB)</li>
-        </ul>
-      </details>
+  <section id="beta" class="beta wrap">
+    <div>
+      <p class="eyebrow">Beta</p>
+      <h2>Help shape <em>AfterLine.</em></h2>
+      <p class="muted">AfterLine is free to download and use today. Beta testing isn't open yet: join the list and you'll
+        hear first when it does, with a direct line to ask for features and report problems.</p>
+    </div>
+    <div class="beta-card">
+      <ul>
+        <li>A two-minute form</li>
+        <li>No account needed</li>
+        <li>Linux, Windows and Mac testers welcome</li>
+      </ul>
+      <a class="button primary" href="https://tally.so/r/Gerk5Z" rel="noopener">Join the beta list ↗</a>
     </div>
   </section>
 
@@ -260,7 +331,7 @@ systemctl --user --now enable pipewire pipewire-pulse wireplumber</code></pre>
 
 <footer class="wrap">
   <span class="brand small"><img src="icon.svg" alt="" width="22" height="22"> AfterLine</span>
-  <span>Private meeting notes for Linux</span>
+  <span>Private meeting notes for Linux, Windows and Mac</span>
   <span class="footer-links"><a href="https://github.com/Artful-DevA/AfterLine">GitHub</a> <a href="https://github.com/Artful-DevA/AfterLine/issues">Issues</a> <a href="https://github.com/Artful-DevA/AfterLine/blob/main/LICENSE">Licence</a></span>
 </footer>
 <script src="app.js" defer></script>

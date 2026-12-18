@@ -165,11 +165,45 @@ footer { display: flex; justify-content: space-between; align-items: center; gap
 .footer-links a { text-decoration: none; font-weight: 600; }
 .footer-links a:hover { color: var(--accent); }
 
+.dl.big { display: inline-flex; padding: 16px 22px; font-size: 17px; gap: 14px; }
+
+/* Linux / Windows / Mac tabs (the script turns them on; without it every system is listed) */
+.os-tabs { display: flex; width: fit-content; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--paper); margin: 4px 0 26px; }
+.os-tabs button { font: inherit; font-size: 15px; font-weight: 700; color: var(--muted); background: transparent; border: 0;
+  border-radius: 9px; padding: 9px 22px; cursor: pointer; }
+.os-tabs button:hover { color: var(--ink); }
+.os-tabs button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(60, 40, 25, .18); }
+.os-tabs button .here { color: var(--accent); font-weight: 500; font-size: 13px; }
+.os-panel + .os-panel { margin-top: 48px; }
+.tabbed .os-panel + .os-panel { margin-top: 0; }
+.tabbed .os-title { display: none; }
+.os-title { font-size: 24px; margin-bottom: 16px; }
+.platform { display: grid; grid-template-columns: 1fr 1.3fr; gap: 40px; align-items: start; border: 1px solid var(--line);
+  border-radius: 16px; padding: 30px; background: var(--paper); }
+.platform-get .req { color: var(--muted); font-size: 14px; margin: 16px 0 10px; }
+.new-badge { display: inline-block; margin: 0; font-size: 13px; font-weight: 600; color: var(--accent); background: var(--accent-soft);
+  border-radius: 999px; padding: 4px 12px; }
+.steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 16px; }
+.steps li { counter-increment: step; position: relative; padding-left: 42px; min-height: 28px; font-size: 15px; color: var(--muted); }
+.steps li::before { content: counter(step); position: absolute; left: 0; top: -1px; width: 28px; height: 28px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 14px; display: grid; place-items: center; }
+.steps strong { color: var(--ink); }
+.steps em { font-style: normal; font-weight: 600; color: var(--ink); }
+
+/* Beta */
+.beta { display: grid; grid-template-columns: 1.2fr 1fr; gap: 50px; align-items: center; padding-top: 90px; padding-bottom: 20px; }
+.beta .muted { font-size: 18px; margin: 0; }
+.beta-card { border: 1px solid var(--line); border-radius: 16px; padding: 28px; background: var(--surface); }
+.beta-card ul { margin: 0 0 22px; padding: 0; list-style: none; display: grid; gap: 10px; }
+.beta-card li { padding-left: 26px; position: relative; color: var(--muted); }
+.beta-card li::before { content: '✓'; position: absolute; left: 0; color: var(--accent); font-weight: 700; }
+
 @media (max-width: 1060px) {
   .distros, .install-help { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 860px) {
-  .gallery, .distros, .two, .open, .tech-grid, .specs, .points, .install-help, .title-row { grid-template-columns: 1fr; }
+  .gallery, .distros, .two, .platform, .beta, .open, .tech-grid, .specs, .points, .install-help, .title-row { grid-template-columns: 1fr; }
   .feature-list article { grid-template-columns: 1fr; }
   .manifesto-inner { flex-direction: column; gap: 6px; }
   .nav nav { gap: 16px; }

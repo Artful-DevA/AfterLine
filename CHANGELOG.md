@@ -7,6 +7,8 @@ All notable changes to AfterLine are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Windows and Mac versions. Each release now has a Windows installer (Windows 10 2004 or newer, and 11) and a Mac DMG (Apple chip, macOS 15 or newer) next to the Linux packages. Both are new: please report anything that doesn't work.
+- Website: Linux, Windows and Mac download tabs (your system is picked for you), with step-by-step help for opening the app the first time, and a beta sign-up section.
 - Names and words (Settings → Transcription): list the people, companies and products you talk about, separated by commas. The speech recogniser gets them as a hint, the notes model is told the right spelling, and names one or two letters off ("Pria" for "Priya") or split in two ("North wind") are corrected in new transcripts and notes. Ordinary words are never changed into names.
 
 ### Changed

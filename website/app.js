@@ -15,7 +15,59 @@
     while (v >= 1000 && i < units.length - 1) { v /= 1000; i++; }
     return `${v.toFixed(i > 1 ? 1 : 0)} ${units[i]}`;
   };
-  const tagOf = (type) => ({ deb: 'DEB', rpm: 'RPM', arch: 'ARCH', appimage: 'APP', checksums: 'SUM' }[type] || 'FILE');
+  const tagOf = (type) => ({ deb: 'DEB', rpm: 'RPM', arch: 'ARCH', appimage: 'APP', windows: 'EXE', mac: 'DMG',
+    checksums: 'SUM' }[type] || 'FILE');
+
+  // Windows, Mac or Linux, from the browser. Phones and tablets get Linux's
+  // list with no guess; the visitor picks.
+  const detectOs = () => {
+    const ua = navigator.userAgent.toLowerCase();
+    if (/android|iphone|ipad|ipod/.test(ua)) return null;
+    if (ua.includes('windows')) return 'windows';
+    if (ua.includes('macintosh') || ua.includes('mac os x')) return 'mac';
+    if (ua.includes('linux') || ua.includes('x11')) return 'linux';
+    return null;
+  };
+  const OS_NAMES = { linux: 'Linux', windows: 'Windows', mac: 'Mac' };
+
+  // Tabs for the three systems: the visitor's own is chosen, and the others
+  // are one click away in case the guess is wrong.
+  const setupTabs = () => {
+    const tabs = document.querySelector('.os-tabs');
+    if (!tabs) return null;
+    const os = detectOs();
+    const choose = (name, focus) => {
+      for (const b of tabs.querySelectorAll('button')) {
+        const on = b.dataset.os === name;
+        b.setAttribute('aria-selected', String(on));
+        b.tabIndex = on ? 0 : -1;
+        $(`os-${b.dataset.os}`).hidden = !on;
+        if (on && focus) b.focus();
+      }
+    };
+    const buttons = [...tabs.querySelectorAll('button')];
+    for (const b of buttons) {
+      if (b.dataset.os === os) {
+        const here = document.createElement('span');
+        here.className = 'here';
+        here.textContent = ' · yours';
+        b.append(here);
+      }
+      b.addEventListener('click', () => choose(b.dataset.os));
+      b.addEventListener('keydown', (e) => {
+        const i = buttons.indexOf(b);
+        const next = e.key === 'ArrowRight' ? buttons[(i + 1) % buttons.length]
+          : e.key === 'ArrowLeft' ? buttons[(i + buttons.length - 1) % buttons.length] : null;
+        if (next) { e.preventDefault(); choose(next.dataset.os, true); }
+      });
+    }
+    tabs.hidden = false;
+    $('download').classList.add('tabbed');
+    const missing = new URLSearchParams(location.search).get('unavailable');
+    choose(['windows', 'mac'].includes(missing) ? missing : os || 'linux');
+    if (os && os !== 'linux') $('hero-download').textContent = `Download for ${OS_NAMES[os]}`;
+    return os;
+  };
 
   // Which distribution family the browser runs on, when it says so.
   // (Browsers do not report the release number.)
@@ -32,11 +84,7 @@
   const showDetected = () => {
     const d = detect();
     const box = $('detected');
-    if (!d) {
-      box.textContent = 'AfterLine is a Linux application. Open this page on your Linux computer to download it.';
-      box.hidden = false;
-      return;
-    }
+    if (!d) return;
     if (d.family) {
       const card = document.querySelector(`.distro[data-family="${d.family}"]`);
       if (card) card.classList.add('suggested');
@@ -87,6 +135,7 @@
     $('all-packages').hidden = assets.length === 0;
   };
 
+  setupTabs();
   showDetected();
   fetch('/api/releases', { headers: { Accept: 'application/json' } })
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))

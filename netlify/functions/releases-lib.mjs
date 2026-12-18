@@ -5,7 +5,8 @@ export const REPO = 'Artful-DevA/AfterLine';
 export const RELEASES_URL = `https://github.com/${REPO}/releases`;
 
 // Every target the website offers, and how its asset is named by
-// packaging/build-package.sh, the PKGBUILD and build-appimage.sh.
+// packaging/build-package.sh, the PKGBUILD, build-appimage.sh, afterline.iss
+// (Windows) and packaging/macos/build.sh.
 export const TARGETS = {
   'ubuntu-26.04': { label: 'Ubuntu 26.04', match: (n) => /_ubuntu-26\.04_amd64\.deb$/.test(n) },
   'ubuntu-24.04': { label: 'Ubuntu 24.04', match: (n) => /_ubuntu-24\.04_amd64\.deb$/.test(n) },
@@ -16,6 +17,8 @@ export const TARGETS = {
   'fedora-43': { label: 'Fedora 43', match: (n) => /-fedora-43\.x86_64\.rpm$/.test(n) },
   'arch': { label: 'Arch Linux', match: (n) => /^afterline-\d[^/]*-x86_64\.pkg\.tar\.zst$/.test(n) },
   'appimage': { label: 'AppImage', match: (n) => /-x86_64\.AppImage$/.test(n) },
+  'windows': { label: 'Windows', match: (n) => /^AfterLine-[\d.]+-Setup\.exe$/.test(n) },
+  'mac': { label: 'Mac', match: (n) => /^AfterLine-[\d.]+-mac\.dmg$/.test(n) },
   'checksums': { label: 'SHA256SUMS', match: (n) => n === 'SHA256SUMS' },
 };
 
@@ -38,7 +41,7 @@ export function assetFor(release, target) {
 export function classify(name) {
   for (const [target, spec] of Object.entries(TARGETS)) {
     if (!spec.match(name)) continue;
-    const type = target === 'checksums' ? 'checksums' : target === 'arch' ? 'arch' : target === 'appimage' ? 'appimage'
+    const type = ['checksums', 'arch', 'appimage', 'windows', 'mac'].includes(target) ? target
       : target.startsWith('fedora') ? 'rpm' : 'deb';
     return { type, label: spec.label, target };
   }
