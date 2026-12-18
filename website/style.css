@@ -94,7 +94,7 @@ figcaption { font-size: 13px; color: var(--muted); margin-top: 12px; text-align:
 .links a { font-weight: 600; text-decoration: none; border-bottom: 1px solid var(--line); display: block; padding: 10px 0; }
 .links a:hover { color: var(--accent); }
 
-footer { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-top: 28px; padding-bottom: 40px;
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; padding-top: 28px; padding-bottom: 40px;
   border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; flex-wrap: wrap; }
 
 /* Hero at a glance */
@@ -176,6 +176,11 @@ footer { display: flex; justify-content: space-between; align-items: center; gap
 .footer-links { display: flex; gap: 18px; }
 .footer-links a { text-decoration: none; font-weight: 600; }
 .footer-links a:hover { color: var(--accent); }
+.sibling { flex-basis: 100%; margin: 4px 0 0; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 15px; }
+.sibling a { color: var(--ink); font-weight: 600; }
+.sibling a:hover { color: var(--accent); }
+.why { margin: 28px 0 0; font-size: 19px; max-width: 34ch; }
+.why-small { margin: 14px 0 0; font-size: 15px; max-width: 40ch; }
 
 .dl.big { display: inline-flex; padding: 16px 22px; font-size: 17px; gap: 14px; }
 
