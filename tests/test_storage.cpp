@@ -250,6 +250,19 @@ private Q_SLOTS:
         QCOMPARE(count("It was hard, you know what I mean?"), 0);
         QCOMPARE(count("Uh-huh. Uh, I think so."), 1);
         QCOMPARE(count("Nuh-uh."), 0);
+        // However the recogniser spells "uh-huh", it is a yes.
+        QCOMPARE(count("Uhhuh."), 0);
+        QCOMPARE(count("Uh, huh. Yeah."), 0);
+        QCOMPARE(count("Uh... huh, okay."), 0);
+        QCOMPARE(count("Uh-hum, that's right."), 0);
+        QCOMPARE(count("Uh-hmm."), 0);
+        QCOMPARE(count("Uh-hu."), 0);
+        QCOMPARE(count("Yeah, uh-huh, uh-huh."), 0);
+        // A sentence that is only "Uh." delays nothing.
+        QCOMPARE(count("Uh."), 0);
+        QCOMPARE(count("Um. Mm."), 0);
+        QCOMPARE(count("I think, uh, Tuesday."), 1);
+        QCOMPARE(count("Uh, uh, I think so."), 2);
         // "Like" as an estimate or a quote means something.
         QCOMPARE(count("It took, like, five minutes."), 0);
         QCOMPARE(count("There were, like, 20 people."), 0);
@@ -321,6 +334,13 @@ private Q_SLOTS:
         hs.text = "We ship Friday, right? The docs are done, right? Marketing is ready, right?";
         h.segments = {hs};
         QCOMPARE(meetingFillers(h).second.total, 3);
+
+        // "Uh-" | "huh." split over two of your segments is one yes, even
+        // with the other side talking in between.
+        Transcript split;
+        split.segments = {seg(0, "microphone", "Sounds good. Uh-"), seg(1, "computer", "So we go Friday."),
+                          seg(2, "microphone", "huh. Um, and the budget?")};
+        QCOMPARE(meetingFillers(split).first.total, 1);  // the "um" only
     }
 
     void splitsAMeetingInTwo()

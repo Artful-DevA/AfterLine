@@ -182,7 +182,8 @@ QList<CardContent> cardsFor(const Recap &r)
                                            .arg(total, hoursText(every)));
             }
             if (!r.othersFillers.isEmpty())
-                c.body << QObject::tr("Everyone else: “%1” most, %2 a minute (you: %3).")
+                c.body << QObject::tr("Everyone else, counted together: “%1” most, %2 a minute between them "
+                                      "(you: %3).")
                               .arg(r.othersFillers.first().first, loc.toString(r.othersFillersPerMinute, 'f', 1),
                                    loc.toString(r.fillersPerMinute, 'f', 1));
         }

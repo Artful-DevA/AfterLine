@@ -67,36 +67,31 @@ QList<QPair<QString, int>> countFillers(const QString &text, const QStringList &
     static const QRegularExpression onlyJoin(R"(^[\s,;]*$)");
     static const QRegularExpression knowNotFiller(R"(\b(do|did|does|don't|didn't|if|as|you)\s*$)",
                                                   QRegularExpression::CaseInsensitiveOption);
+    // "Uh-huh", "mm-hmm", "uh-uh": a yes or a no, not hesitation, however the
+    // recogniser spells it ("Uhhuh", "Uh huh", "Uh, huh", "Uh... huh",
+    // "Uh-hum", "Mhm"). They become a plain "yes" before anything is counted.
+    static const QRegularExpression answer(
+        R"(\b(uh[-\s,.…]*huh+|uh[-\s]*hu+m*|uh[-\s]*hm+|uh-?uh|nuh[-\s]*uh|um+[-\s]*hm+|um+[-\s]*hum|m+[-\s]*hm+|hm+[-\s]*m+)\b)",
+        QRegularExpression::CaseInsensitiveOption);
+    const QString plain = QString(text).replace(answer, QStringLiteral("yes"));
     int from = 0;
-    while (from < text.size()) {
-        const auto end = sentenceEnd.match(text, from);
-        const int stop = end.hasMatch() ? end.capturedEnd() : int(text.size());
-        const QString sentence = text.mid(from, stop - from);
+    while (from < plain.size()) {
+        const auto end = sentenceEnd.match(plain, from);
+        const int stop = end.hasMatch() ? end.capturedEnd() : int(plain.size());
+        const QString sentence = plain.mid(from, stop - from);
         from = stop;
 
-        // "Uh-huh", "mm-hmm", "uh-uh": a yes or a no, not hesitation. Their
-        // "uh"/"um" never counts.
-        static const QRegularExpression answer(
-            R"(\b(uh[-\s]*huh|uh[-\s]*uh|nuh[-\s]*uh|um+[-\s]*hm+|um+[-\s]*hum|m+[-\s]*hm+|hm+[-\s]*m+|uh[-\s]*hm+)\b)",
-            QRegularExpression::CaseInsensitiveOption);
-        QList<QPair<int, int>> answers;
-        for (auto it = answer.globalMatch(sentence); it.hasNext();) {
-            const auto m = it.next();
-            answers.append({int(m.capturedStart()), int(m.capturedEnd())});
-        }
-        auto inAnswer = [&answers](int start) {
-            for (const auto &a : answers)
-                if (start >= a.first && start < a.second)
-                    return true;
-            return false;
-        };
+        // A sentence that is only "Uh." or "Um." has nothing to put off: it is
+        // a reply sound ("uh-huh" cut short by the recogniser) or trailing off.
+        static const QRegularExpression onlySound(R"(^[\s,.!?…-]*((uh+|um+|hm+|mm+|ah+|er+)[\s,.!?…-]*)+$)",
+                                                  QRegularExpression::CaseInsensitiveOption);
+        if (onlySound.match(sentence).hasMatch())
+            continue;
         QList<Hit> hits;
         for (const auto &k : kinds) {
             auto it = k.re.globalMatch(sentence);
             while (it.hasNext()) {
                 const auto m = it.next();
-                if (k.always && inAnswer(int(m.capturedStart())))
-                    continue;
                 if (k.name == "you know" && knowNotFiller.match(sentence.left(int(m.capturedStart()))).hasMatch())
                     continue;  // "do you know", "as you know", "if you know"
                 hits.append({int(m.capturedStart()), int(m.capturedEnd()), k.name, k.always, false});
@@ -225,17 +220,45 @@ QList<QPair<QString, int>> habitualTags(const QString &text)
     return ranked(counts);
 }
 
+// Each segment's text for counting fillers, with a reply sound the
+// recogniser split over two segments ("Uh-" | "huh.") put back together, so
+// its "uh" is not counted on its own.
+QStringList fillerTexts(const Transcript &t)
+{
+    static const QRegularExpression tail(R"((^|[^\w])(uh+|um+|m+)[-\s,.…]*$)", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression head(R"(^[-\s,.…]*(huh+|hu+m*|hm+)\b)", QRegularExpression::CaseInsensitiveOption);
+    QStringList texts;
+    for (const auto &s : t.segments)
+        texts << s.text;
+    for (int i = 0; i < texts.size(); ++i) {
+        int j = i + 1;
+        while (j < texts.size() && t.segments[j].source != t.segments[i].source)
+            ++j;
+        if (j >= texts.size())
+            continue;
+        const auto a = tail.match(texts[i]);
+        const auto b = head.match(texts[j]);
+        if (a.hasMatch() && b.hasMatch()) {
+            texts[i] = texts[i].left(a.capturedStart(2)) + QStringLiteral("yes");
+            texts[j] = texts[j].mid(b.capturedEnd());
+        }
+    }
+    return texts;
+}
+
 QPair<FillerSummary, FillerSummary> meetingFillers(const Transcript &t, const QStringList &ownWords)
 {
     FillerSummary you, others;
     QHash<QString, int> youWords, otherWords;
     QString youText, otherText;
-    for (const auto &s : t.segments) {
+    const QStringList texts = fillerTexts(t);
+    for (int i = 0; i < t.segments.size(); ++i) {
+        const auto &s = t.segments[i];
         const bool mine = s.source == "microphone";
         (mine ? youText : otherText) += s.text + ' ';
         FillerSummary &side = mine ? you : others;
         side.minutes += std::max(0.0, s.end - s.start) / 60.0;
-        for (const auto &[word, n] : countFillers(s.text, ownWords)) {
+        for (const auto &[word, n] : countFillers(texts[i], ownWords)) {
             (mine ? youWords : otherWords)[word] += n;
             side.total += n;
         }
@@ -304,20 +327,22 @@ Recap computeRecap(const MeetingStore &store, int year, const QStringList &ownFi
         double meetingSpoke = 0;
         int meetingFillers = 0;
         QString youText, otherText;
-        for (const auto &s : t.segments) {
+        const QStringList texts = fillerTexts(t);
+        for (int i = 0; i < t.segments.size(); ++i) {
+            const auto &s = t.segments[i];
             const double len = std::max(0.0, s.end - s.start) / 60.0;
             r.words += s.text.split(QChar(' '), Qt::SkipEmptyParts).size();
             (s.source == "microphone" ? youText : otherText) += s.text + ' ';
             if (s.source == "microphone") {
                 r.youSpokeMinutes += len;
                 meetingSpoke += len;
-                for (const auto &[word, n] : countFillers(s.text, ownFillers)) {
+                for (const auto &[word, n] : countFillers(texts[i], ownFillers)) {
                     fillers[word] += n;
                     meetingFillers += n;
                 }
             } else {
                 r.othersSpokeMinutes += len;
-                for (const auto &[word, n] : countFillers(s.text, ownFillers)) {
+                for (const auto &[word, n] : countFillers(texts[i], ownFillers)) {
                     othersFillers[word] += n;
                     othersFillerTotal += n;
                 }

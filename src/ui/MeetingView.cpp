@@ -603,16 +603,19 @@ void MeetingView::updateFillers()
         return QString("<b>%1:</b> %2").arg(who.toHtmlEscaped(),
                                            w.isEmpty() ? tr("none") : w.join(" &nbsp;·&nbsp; "));
     };
-    auto rate = [&](const FillerSummary &s) {
-        return s.perMinute() > 0 ? QString(" <span style='color:%1'>(%2 / min)</span>")
-                                       .arg(Theme::hex(Token::Muted), loc.toString(s.perMinute(), 'f', 1))
+    // The computer track can hold several people: its rate is theirs
+    // together, not one person's habit.
+    auto rate = [&](const FillerSummary &s, const QString &text) {
+        return s.perMinute() > 0 ? QString(" <span style='color:%1'>(%2)</span>")
+                                       .arg(Theme::hex(Token::Muted), text.arg(loc.toString(s.perMinute(), 'f', 1)))
                                  : QString();
     };
     QStringList detail;
     if (hasMic)
-        detail << words(tr("You"), you) + rate(you);
+        detail << words(tr("You"), you) + rate(you, tr("%1 / min"));
     if (hasOthers)
-        detail << words(hasMic ? tr("Others") : tr("Everyone"), others) + rate(others);
+        detail << words(hasMic ? tr("Others") : tr("Everyone"), others) +
+                      rate(others, tr("%1 / min, everyone together"));
     m_fillerDetails->setText(detail.join("<br>") + "<br><span style='color:" + Theme::hex(Token::Muted) + "'>" +
                              tr("Counted only where they are padding (“it was, like, hard”), not where they mean "
                                 "something (“I like it”). Add your own in Settings.") +

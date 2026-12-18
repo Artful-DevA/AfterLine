@@ -85,6 +85,10 @@ struct FillerSummary {
 // You (the microphone track) and everyone else (the computer track).
 QPair<FillerSummary, FillerSummary> meetingFillers(const Transcript &t, const QStringList &ownWords = {});
 
+// Each segment's text ready for countFillers: a reply sound split over two
+// segments ("Uh-" | "huh.") is joined back up.
+QStringList fillerTexts(const Transcript &t);
+
 // Filler words and phrases used as padding in a piece of text, judged from
 // context (see Recap.cpp), e.g. {"like": 3, "you know": 1}.
 QList<QPair<QString, int>> countFillers(const QString &text, const QStringList &ownWords = {});
