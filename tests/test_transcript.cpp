@@ -148,6 +148,11 @@ private Q_SLOTS:
         QCOMPARE(parseTimeLink("afterline:t=8.00"), 8.0);
         QCOMPARE(parseTimeLink("https://example.com"), -1.0);
         QVERIFY(!notesToMarkdown(n, false).contains("afterline:"));
+        // Edited notes keep clickable times; copies and exports get plain ones.
+        QCOMPARE(withoutTimeLinks("- Ship it [0:08](afterline:t=8.00) · [1:02:03](afterline:t=3723.00)\n- Done"),
+                 QString("- Ship it (0:08, 1:02:03)\n- Done"));
+        QCOMPARE(withoutTimeLinks("See [the doc](https://example.com)."), QString("See [the doc](https://example.com)."));
+        QCOMPARE(withoutTimeLinks(notesToMarkdown(n)), notesToMarkdown(n, false));
     }
 
     void synthesisKeepsCitationsAndLosesNothing()

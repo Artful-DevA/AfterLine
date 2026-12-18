@@ -243,7 +243,7 @@ void MeetingStore::indexMeeting(const MeetingInfo &m)
     QString notesText;
     QFile md(m.path("notes.md"));
     if (md.open(QIODevice::ReadOnly))
-        notesText = QString::fromUtf8(md.readAll());
+        notesText = withoutTimeLinks(QString::fromUtf8(md.readAll()));
     else if (QFileInfo::exists(m.path("notes.json")))
         notesText = notesToMarkdown(loadNotes(m.path("notes.json")), false);
     if (!notesText.isEmpty())

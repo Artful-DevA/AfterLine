@@ -21,12 +21,16 @@
 #include <QLabel>
 #include <QJsonArray>
 #include <QMouseEvent>
-#include <QPlainTextEdit>
+#include <QKeyEvent>
+#include <QKeySequence>
+#include <QShortcut>
+#include <QTextEdit>
 #include <QRegularExpression>
 #include <QScrollBar>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QTextBlock>
+#include <QTextCharFormat>
 #include <QTextCursor>
 #include <QTextBrowser>
 #include <QVBoxLayout>
@@ -57,11 +61,32 @@ NotesView::NotesView(QWidget *parent) : QWidget(parent)
     m_view->setOpenLinks(false);
     m_view->setAccessibleName(tr("Meeting notes"));
     m_view->document()->setDocumentMargin(18);
-    m_editor = new QPlainTextEdit;
-    m_editor->setAccessibleName(tr("Edit notes (Markdown)"));
-    QFont mono("monospace");
-    mono.setStyleHint(QFont::Monospace);
-    m_editor->setFont(mono);
+    // The notes are edited as they look: headings, bullets, tick boxes and
+    // times stay as they are. Typing "- " or "* " starts a list.
+    m_editor = new QTextEdit;
+    m_editor->setAccessibleName(tr("Edit notes"));
+    m_editor->setAcceptRichText(false);
+    m_editor->setAutoFormatting(QTextEdit::AutoAll);
+    m_editor->setTabChangesFocus(false);
+    m_editor->installEventFilter(this);
+    // Typing right after a time ("1:51") writes plain text, not more of the
+    // link; only typing inside a link's text changes the link's text.
+    connect(m_editor, &QTextEdit::cursorPositionChanged, this, [this] {
+        const QTextCursor c = m_editor->textCursor();
+        const QTextCharFormat f = c.charFormat();
+        if (c.hasSelection() || !f.isAnchor())
+            return;
+        QTextCursor next = c;
+        const bool inside = next.movePosition(QTextCursor::NextCharacter) && next.block() == c.block() &&
+                            next.charFormat().anchorHref() == f.anchorHref();
+        if (inside)
+            return;
+        QTextCharFormat plain = f;
+        for (const int p : {int(QTextFormat::IsAnchor), int(QTextFormat::AnchorHref), int(QTextFormat::AnchorName),
+                            int(QTextFormat::ForegroundBrush), int(QTextFormat::TextUnderlineStyle)})
+            plain.clearProperty(p);
+        m_editor->setCurrentCharFormat(plain);
+    });
 
     auto *empty = new QWidget;
     auto *ev = new QVBoxLayout(empty);
@@ -105,8 +130,46 @@ NotesView::NotesView(QWidget *parent) : QWidget(parent)
     connect(m_edit, &QPushButton::clicked, this, &NotesView::edit);
     connect(m_copy, &QPushButton::clicked, this, &NotesView::copy);
     connect(m_save, &QPushButton::clicked, this, &NotesView::save);
-    connect(m_cancel, &QPushButton::clicked, this, [this] { load(m_meeting, m_emptyText->text(), m_emptyAction->text()); });
+    connect(m_cancel, &QPushButton::clicked, this, &NotesView::cancelEdit);
+    m_edit->setToolTip(tr("Change the notes right here (or double-click them). Ctrl+S saves, Esc cancels."));
+    auto *saveKey = new QShortcut(QKeySequence::Save, m_editor, nullptr, nullptr, Qt::WidgetShortcut);
+    connect(saveKey, &QShortcut::activated, this, &NotesView::save);
+    auto *bold = new QShortcut(QKeySequence::Bold, m_editor, nullptr, nullptr, Qt::WidgetShortcut);
+    connect(bold, &QShortcut::activated, this, [this] {
+        m_editor->setFontWeight(m_editor->fontWeight() > QFont::Normal ? QFont::Normal : QFont::Bold);
+    });
+    auto *italic = new QShortcut(QKeySequence::Italic, m_editor, nullptr, nullptr, Qt::WidgetShortcut);
+    connect(italic, &QShortcut::activated, this, [this] { m_editor->setFontItalic(!m_editor->fontItalic()); });
     connect(m_revert, &QPushButton::clicked, this, &NotesView::revert);
+}
+
+// Sets the notes into doc, styled for reading: room around headings and
+// list items. Used for both reading and editing, so they look the same.
+void NotesView::styleDocument(QTextDocument *doc, const QString &markdown) const
+{
+    doc->setDefaultStyleSheet(
+        QString("a { color: %1; text-decoration: none; } h1, h2 { margin-top: 22px; margin-bottom: 8px; } "
+                "p { line-height: 145%; } li { margin-bottom: 6px; }")
+            .arg(Theme::hex(Token::Accent)));
+    doc->setDocumentMargin(20);
+    doc->setMarkdown(markdown);
+    // Markdown import sets its own block formats: give headings and list
+    // items room to breathe.
+    QTextCursor c(doc);
+    c.beginEditBlock();
+    for (QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
+        QTextBlockFormat f = b.blockFormat();
+        if (f.headingLevel() > 0) {
+            f.setTopMargin(b == doc->begin() ? 0 : 20);
+            f.setBottomMargin(6);
+        } else {
+            f.setLineHeight(b.textList() ? 118 : 135, QTextBlockFormat::ProportionalHeight);
+            f.setBottomMargin(b.textList() ? 3 : 8);
+        }
+        c.setPosition(b.position());
+        c.setBlockFormat(f);
+    }
+    c.endEditBlock();
 }
 
 void NotesView::load(const MeetingInfo &meeting, const QString &emptyMessage, const QString &actionText)
@@ -154,29 +217,7 @@ void NotesView::load(const MeetingInfo &meeting, const QString &emptyMessage, co
     m_info->setToolTip(tip);
     const bool has = !m_markdown.isEmpty();
     if (has) {
-        m_view->document()->setDefaultStyleSheet(
-            QString("a { color: %1; text-decoration: none; } h1, h2 { margin-top: 22px; margin-bottom: 8px; } "
-                    "p { line-height: 145%; } li { margin-bottom: 6px; }")
-                .arg(Theme::hex(Token::Accent)));
-        m_view->document()->setDocumentMargin(20);
-        m_view->setMarkdown(m_markdown);
-        // Markdown import sets its own block formats: give headings and list
-        // items room to breathe.
-        QTextCursor c(m_view->document());
-        c.beginEditBlock();
-        for (QTextBlock b = m_view->document()->begin(); b.isValid(); b = b.next()) {
-            QTextBlockFormat f = b.blockFormat();
-            if (f.headingLevel() > 0) {
-                f.setTopMargin(b == m_view->document()->begin() ? 0 : 20);
-                f.setBottomMargin(6);
-            } else {
-                f.setLineHeight(b.textList() ? 118 : 135, QTextBlockFormat::ProportionalHeight);
-                f.setBottomMargin(b.textList() ? 3 : 8);
-            }
-            c.setPosition(b.position());
-            c.setBlockFormat(f);
-        }
-        c.endEditBlock();
+        styleDocument(m_view->document(), m_markdown);
         m_stack->setCurrentIndex(0);
     } else {
         m_emptyText->setText(emptyMessage);
@@ -195,6 +236,18 @@ void NotesView::load(const MeetingInfo &meeting, const QString &emptyMessage, co
 // the item off (kept in tasks.json, or in your edited notes).
 bool NotesView::eventFilter(QObject *o, QEvent *e)
 {
+    if (o == m_editor && e->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(e)->key() == Qt::Key_Escape) {
+        cancelEdit();
+        return true;
+    }
+    // Double-click the notes to change them, with the cursor where you clicked.
+    if (o == m_view->viewport() && e->type() == QEvent::MouseButtonDblClick && m_edit->isVisible()) {
+        const QPoint pos = static_cast<QMouseEvent *>(e)->position().toPoint();
+        if (m_view->anchorAt(pos).isEmpty()) {
+            edit(m_view->cursorForPosition(pos).position());
+            return true;
+        }
+    }
     if (o != m_view->viewport() || (e->type() != QEvent::MouseButtonPress && e->type() != QEvent::MouseMove))
         return QWidget::eventFilter(o, e);
     const QPoint pos = static_cast<QMouseEvent *>(e)->position().toPoint();
@@ -262,7 +315,7 @@ void NotesView::toggleTask(int index)
 // "(12:34)" instead of AfterLine's internal links.
 void NotesView::copy()
 {
-    QString markdown = m_markdown;
+    QString markdown = withoutTimeLinks(m_markdown);
     if (!m_meeting.notesEdited() && QFile::exists(m_meeting.path("notes.json"))) {
         // What is on screen: the short notes, or the full ones if open.
         const MeetingNotes n = loadNotes(m_meeting.path("notes.json"));
@@ -286,25 +339,58 @@ void NotesView::copy()
     });
 }
 
-void NotesView::edit()
+QString NotesView::shownMarkdown() const
 {
-    // Edit the version without internal links: plain timestamps read better.
-    QString text = m_markdown;
-    if (!m_meeting.notesEdited() && QFile::exists(m_meeting.path("notes.json")))
-        text = notesToMarkdown(loadNotes(m_meeting.path("notes.json")), false);
-    m_editor->setPlainText(text);
+    if (m_meeting.notesEdited() || !QFile::exists(m_meeting.path("notes.json")))
+        return m_markdown;
+    // The generated notes as on screen (short, or full when open), with
+    // their clickable times but without the show-more link.
+    const MeetingNotes n = loadNotes(m_meeting.path("notes.json"));
+    const QSet<QString> done = loadDoneTasks(m_meeting.path("tasks.json"));
+    return m_showDetails ? notesToMarkdown(n, true, done, true) : briefNotesToMarkdown(n, true, done);
+}
+
+void NotesView::edit(int position)
+{
+    styleDocument(m_editor->document(), shownMarkdown());
+    m_editor->document()->setModified(false);
+    QTextCursor c(m_editor->document());
+    if (position >= 0)
+        c.setPosition(std::min(position, m_editor->document()->characterCount() - 1));
+    m_editor->setTextCursor(c);
     m_stack->setCurrentIndex(1);
+    m_editor->verticalScrollBar()->setValue(m_view->verticalScrollBar()->value());
     m_editor->setFocus();
+    m_info->setText(m_meeting.notesEdited()
+                        ? tr("Editing your notes.")
+                        : tr("Editing. Your version replaces the generated notes; you can restore them later."));
     m_edit->hide();
+    m_copy->hide();
     m_revert->hide();
     m_save->show();
     m_cancel->show();
 }
 
+void NotesView::cancelEdit()
+{
+    if (m_stack->currentIndex() == 1 && m_editor->document()->isModified() &&
+        !confirm(this, tr("Discard your changes?"), tr("What you changed in these notes will not be saved."),
+                 tr("Discard"), Tone::Warning))
+        return;
+    load(m_meeting, m_emptyText->text(), m_emptyAction->text());
+}
+
 void NotesView::save()
 {
+    if (m_stack->currentIndex() != 1)
+        return;
+    if (!m_editor->document()->isModified()) {  // nothing changed: keep the generated notes
+        load(m_meeting, m_emptyText->text(), m_emptyAction->text());
+        return;
+    }
+    const QString text = m_editor->document()->toMarkdown(QTextDocument::MarkdownDialectGitHub).trimmed() + "\n";
     QString err;
-    if (!writeTextFile(m_meeting.path("notes.md"), m_editor->toPlainText(), &err)) {
+    if (!writeTextFile(m_meeting.path("notes.md"), text, &err)) {
         inform(this, tr("Could not save"), err, Tone::Warning);
         return;
     }

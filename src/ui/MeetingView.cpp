@@ -991,7 +991,7 @@ void MeetingView::exportMeeting()
     in.duration = m_meeting.duration;
     in.transcript = m_transcript->transcript();
     if (QFile::exists(m_meeting.path("notes.md")))
-        in.notesMarkdown = m_notes->markdown();
+        in.notesMarkdown = withoutTimeLinks(m_notes->markdown());
     else if (QFile::exists(m_meeting.path("notes.json")))
         in.notesMarkdown = notesToMarkdown(loadNotes(m_meeting.path("notes.json")), false);
     auto save = [this, in](ExportFormat f, const QString &filter) {

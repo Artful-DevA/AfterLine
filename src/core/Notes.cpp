@@ -54,6 +54,24 @@ double parseTimeLink(const QString &url)
     return ok ? t : -1;
 }
 
+QString withoutTimeLinks(const QString &markdown)
+{
+    static const QRegularExpression link(R"(\[([^\]]*)\]\(afterline:t=[0-9.]+\))");
+    static const QRegularExpression run(
+        R"(\[[^\]]*\]\(afterline:t=[0-9.]+\)(\s*·\s*\[[^\]]*\]\(afterline:t=[0-9.]+\))*)");
+    QString out;
+    int from = 0;
+    for (auto it = run.globalMatch(markdown); it.hasNext();) {
+        const auto m = it.next();
+        QStringList times;
+        for (auto l = link.globalMatch(m.captured(0)); l.hasNext();)
+            times << l.next().captured(1);
+        out += markdown.mid(from, m.capturedStart() - from) + "(" + times.join(", ") + ")";
+        from = int(m.capturedEnd());
+    }
+    return out + markdown.mid(from);
+}
+
 QSet<QString> loadDoneTasks(const QString &path)
 {
     QSet<QString> done;

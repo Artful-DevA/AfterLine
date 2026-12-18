@@ -50,5 +50,9 @@ bool saveDoneTasks(const QString &path, const QSet<QString> &done);
 QString timeLink(double seconds);
 // Parses "afterline:t=754.2"; returns -1 if it is not a time link.
 double parseTimeLink(const QString &url);
+// Markdown with AfterLine's clickable times ("[12:34](afterline:t=754.2) ·
+// [13:05](…)") turned into plain ones ("(12:34, 13:05)"), for copying,
+// exporting and search.
+QString withoutTimeLinks(const QString &markdown);
 
 }  // namespace afterline

@@ -6,6 +6,9 @@ All notable changes to AfterLine are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Edit notes where you read them. Edit (or a double-click on the notes) turns the notes themselves editable, with the same headings, bullets, tick boxes and clickable times, instead of a box of Markdown code. The cursor lands where you clicked; Ctrl+S saves, Esc cancels and asks before throwing away changes. You edit what is on screen (the short notes, or the full ones when open), and times stay clickable in your version. Copy, export and search get plain times.
+
 ## [0.2.7] - 2026-12-18
 
 ### Added

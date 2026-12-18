@@ -6,7 +6,8 @@
 #include <QWidget>
 
 class QLabel;
-class QPlainTextEdit;
+class QTextDocument;
+class QTextEdit;
 class QPushButton;
 class QStackedWidget;
 class QTextBrowser;
@@ -29,7 +30,10 @@ Q_SIGNALS:
     void tasksChanged();
 
 private:
-    void edit();
+    void edit(int position = -1);
+    void cancelEdit();
+    QString shownMarkdown() const;  // what is on screen, ready to edit
+    void styleDocument(QTextDocument *doc, const QString &markdown) const;
     void copy();
     void save();
     void revert();
@@ -41,7 +45,7 @@ private:
     QString m_detailsFor;        // meeting the choice applies to
     QStackedWidget *m_stack;
     QTextBrowser *m_view;
-    QPlainTextEdit *m_editor;
+    QTextEdit *m_editor;
     QLabel *m_info;
     QLabel *m_emptyText;
     QPushButton *m_emptyAction;
