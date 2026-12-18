@@ -40,7 +40,7 @@ jobs:
           for e in transcriber summarizer; do
             dist/AfterLine.app/Contents/MacOS/engines/$e/afterline-$e --version
           done
-          QT_QPA_PLATFORM=offscreen dist/AfterLine.app/Contents/MacOS/AfterLine --version
+          dist/AfterLine.app/Contents/MacOS/AfterLine --version
           ls dist/AfterLine.app/Contents/MacOS dist/AfterLine.app/Contents/Frameworks
       - uses: actions/upload-artifact@v4
         with:
