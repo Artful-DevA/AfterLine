@@ -202,6 +202,8 @@ def main():
                     help="also time a whole meeting on the card: a computer.opus, or your newest recording")
     ap.add_argument("--compare-cpu", action="store_true", help="with --meeting, time it on the processor too (slow)")
     ap.add_argument("--expect-cpu", action="store_true", help="this computer has no usable graphics card")
+    ap.add_argument("--transcripts-only", action="store_true",
+                    help="skip the notes model checks (for a card known to break them)")
     ap.add_argument("--report", default="gpu-report.txt")
     args = ap.parse_args()
 
@@ -244,6 +246,8 @@ def main():
               f"{r:.0%} of words the same" if f.code == 0 else f.tail())
     say()
 
+    if args.transcripts_only:
+        return finish(args)
     # 3-4. Notes model: catch-up on lines from the transcript, for speed.
     say("Notes model")
     segs = (gpu.output or cpu.output or {}).get("segments", [])
