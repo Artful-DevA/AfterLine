@@ -20,6 +20,7 @@ option(AFTERLINE_BUILD_GUI "Build the Qt application" ON)
 option(AFTERLINE_BUILD_TESTS "Build the test suite" ON)
 option(AFTERLINE_BUILD_ENGINES "Build the transcription and notes engines (whisper.cpp, llama.cpp)" ON)
 option(AFTERLINE_GGML_NATIVE "Optimise the engines for this CPU only (development builds)" OFF)
+option(AFTERLINE_VULKAN "Let the engines use a graphics card through Vulkan (Linux, Windows; needs the Vulkan headers and glslc)" OFF)
 
 include(GNUInstallDirs)
 find_package(Threads REQUIRED)

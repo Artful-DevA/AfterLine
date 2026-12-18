@@ -33,6 +33,14 @@ public:
     void setQuality(const QString &q);
     int threads() const;      // 0 = automatic
     void setThreads(int n);
+    // Transcripts and notes on a graphics card when there is one (Vulkan;
+    // on a Mac the GPU is always used).
+    bool useGpu() const;
+    void setUseGpu(bool on);
+    // What the engines last ran on: a graphics card's name, or empty for the
+    // processor. For problem reports.
+    QString lastDevice() const;
+    void setLastDevice(const QString &name);
     QString theme() const;    // system | light | dark
     void setTheme(const QString &t);
     bool autoOrganize() const;  // file new meetings into folders with AI

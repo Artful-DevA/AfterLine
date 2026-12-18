@@ -14,7 +14,8 @@ set(_engine_args
   -DCMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}
   -DAFTERLINE_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
   -DAFTERLINE_VERSION=${PROJECT_VERSION}
-  -DAFTERLINE_GGML_NATIVE=${AFTERLINE_GGML_NATIVE})
+  -DAFTERLINE_GGML_NATIVE=${AFTERLINE_GGML_NATIVE}
+  -DAFTERLINE_VULKAN=${AFTERLINE_VULKAN})
 if(APPLE)
   list(APPEND _engine_args -DCMAKE_OSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET})
 endif()
@@ -35,8 +36,8 @@ foreach(engine transcriber summarizer)
     BUILD_ALWAYS ON
     INSTALL_COMMAND ""
     USES_TERMINAL_BUILD ON)
-  # Everything the engine needs (executable, libwhisper/libllama, ggml and
-  # its CPU backend variants) is staged in one directory with RPATH $ORIGIN.
+  # Everything the engine needs (executable, libwhisper/libllama, ggml, its
+  # CPU backend variants and, with AFTERLINE_VULKAN, its Vulkan backend) is staged in one directory with RPATH $ORIGIN.
   install(DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/engines/${engine}-build/stage/
           DESTINATION ${AFTERLINE_ENGINE_RELDIR}/${engine}
           USE_SOURCE_PERMISSIONS)

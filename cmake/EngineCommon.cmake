@@ -37,6 +37,11 @@ else()
   set(GGML_BACKEND_DL ON CACHE BOOL "" FORCE)
   set(GGML_CPU_ALL_VARIANTS ON CACHE BOOL "" FORCE)
 endif()
+# Graphics cards (NVIDIA, AMD, Intel) through Vulkan. With the backends
+# loaded at run time, a computer without Vulkan simply uses the processor.
+if(AFTERLINE_VULKAN AND NOT APPLE)
+  set(GGML_VULKAN ON CACHE BOOL "" FORCE)
+endif()
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)  # no libgomp dependency; ggml has its own pool
 set(GGML_CCACHE OFF CACHE BOOL "" FORCE)
 

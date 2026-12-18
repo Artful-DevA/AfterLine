@@ -10,6 +10,9 @@
 #include <QCoreApplication>
 #include <QThread>
 
+#include <ggml-backend.h>
+
+#include <algorithm>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -146,6 +149,36 @@ int defaultThreads()
     if (n <= 0)
         n = 4;
     return std::max(1, std::min(n - 1, 8));
+}
+
+Gpu pickGpu()
+{
+    Gpu best;
+    bool bestDedicated = false;
+    int index = 0;
+    for (size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+        ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+        const auto type = ggml_backend_dev_type(dev);
+        if (type != GGML_BACKEND_DEVICE_TYPE_GPU && type != GGML_BACKEND_DEVICE_TYPE_IGPU)
+            continue;
+        const int thisIndex = index++;
+        const bool dedicated = type == GGML_BACKEND_DEVICE_TYPE_GPU;
+        size_t free = 0, total = 0;
+        ggml_backend_dev_memory(dev, &free, &total);
+        // For testing smaller cards: AFTERLINE_GPU_FREE_MB=3500 pretends that is all that is free.
+        if (const int mb = qEnvironmentVariableIntValue("AFTERLINE_GPU_FREE_MB"); mb > 0)
+            free = std::min(free, size_t(mb) * 1024 * 1024);
+        // A dedicated card first, then the one with the most memory.
+        if (best.valid() && (bestDedicated > dedicated || (bestDedicated == dedicated && total <= best.totalBytes)))
+            continue;
+        best.device = dev;
+        best.index = thisIndex;
+        best.name = QString::fromUtf8(ggml_backend_dev_description(dev));
+        best.freeBytes = free;
+        best.totalBytes = total;
+        bestDedicated = dedicated;
+    }
+    return best;
 }
 
 }  // namespace engine

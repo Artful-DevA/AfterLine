@@ -7,6 +7,7 @@ All notable changes to AfterLine are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Transcripts and notes on the graphics card (Linux and Windows; Macs already used theirs). With a dedicated NVIDIA, AMD or Intel Arc card, AfterLine runs the same speech and notes models on the card through Vulkan: the same results, many times faster. The notes model goes on the card as far as its free memory allows, leaving room for the desktop and your call, so 4 GB cards work too; the rest stays on the processor. If the card fails partway, the work continues on the processor instead of stopping. Without a card nothing changes. Settings → Advanced → "Use the graphics card" turns it off. Problem reports show what the engines last ran on.
 - Mark this moment while recording: the Mark button next to Pause, Ctrl+M, or "Mark this moment" in the tray menu. A short note box appears for a few seconds (optional; type a word or two and press Enter, or ignore it). The notes start with "You marked": each moment with your note and what was said just before you pressed, linked to that time. Marks are saved at once, move with Trim and Split, and show in the meeting's history.
 
 ### Changed

@@ -21,3 +21,5 @@ afterline_stage_libraries("${llama_SOURCE_DIR}")
 
 afterline_engine_executable(afterline-summarizer main.cpp Notes.cpp ${AFTERLINE_SOURCE_DIR}/src/core/TextCleanup.cpp)
 target_link_libraries(afterline-summarizer PRIVATE llama ggml)
+# llama-ext.h: llama.cpp's memory measurement, used to fit the model to a graphics card.
+target_include_directories(afterline-summarizer PRIVATE ${llama_SOURCE_DIR}/src)

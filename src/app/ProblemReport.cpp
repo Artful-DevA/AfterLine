@@ -117,6 +117,9 @@ QString systemDetails(const AppContext &ctx)
         lines << QString("Language: %1, quality: %2, threads: %3, live transcript: %4")
                      .arg(s.language(), s.quality(), s.threads() ? QString::number(s.threads()) : QString("auto"),
                           s.liveTranscript() ? "on" : "off");
+        lines << QString("Graphics card: %1, last run on: %2")
+                     .arg(s.useGpu() ? "allowed" : "off",
+                          s.lastDevice().isEmpty() ? QString("the processor") : s.lastDevice());
     }
     return lines.join('\n');
 }

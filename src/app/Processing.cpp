@@ -161,6 +161,8 @@ bool Processing::transcribe(const QString &meetingId, QString *error)
         job.args << "--prompt" << words;
     if (threads() > 0)
         job.args << "--threads" << QString::number(threads());
+    if (m_settings.useGpu())
+        job.args << "--gpu";
     if (m.hasComputerAudio())
         job.args << "--track"
                  << (m.importedFrom.isEmpty() ? "computer=" : "room=") + m.path(audio::Recorder::kComputerFile);
@@ -212,6 +214,8 @@ bool Processing::writeNotes(const QString &meetingId, QString *error)
         job.args << "--names" << words;
     if (threads() > 0)
         job.args << "--threads" << QString::number(threads());
+    if (m_settings.useGpu())
+        job.args << "--gpu";
     enqueue(job);
     return true;
 }
@@ -305,6 +309,8 @@ bool Processing::ask(const QString &requestId, const QString &question, const QS
              << job.output << "--ctx" << "6144";
     if (threads() > 0)
         job.args << "--threads" << QString::number(threads());
+    if (m_settings.useGpu())
+        job.args << "--gpu";
     // Store the passages so the UI can resolve citations.
     m_lastPassages[requestId] = passages;
     m_askQueue.enqueue(job);
@@ -341,6 +347,8 @@ bool Processing::organize(const QString &meetingId)
              << "--title" << m.title << "--output" << job.output << "--ctx" << "4096";
     if (threads() > 0)
         job.args << "--threads" << QString::number(threads());
+    if (m_settings.useGpu())
+        job.args << "--gpu";
     m_queue.enqueue(job);
     Q_EMIT queueChanged();
     startNext();
@@ -491,6 +499,9 @@ void Processing::onLine(const QByteArray &line)
         Q_EMIT progress(m_current.meetingId, m_current.kind, m_progress, m_stage);
     } else if (type == "error") {
         m_error = e["message"].toString();
+    } else if (type == "device") {
+        // Empty: the processor. Shown in problem reports.
+        m_settings.setLastDevice(e["name"].toString());
     }
 }
 

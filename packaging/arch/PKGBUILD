@@ -6,20 +6,23 @@ pkgdesc="Private, offline meeting recorder with transcripts and notes"
 arch=('x86_64')
 url="https://github.com/Artful-DevA/AfterLine"
 license=('PolyForm-Noncommercial-1.0.0')
-depends=('qt6-base' 'qt6-svg' 'pipewire' 'opus' 'libogg' 'sqlite' 'gcc-libs' 'glibc' 'hicolor-icon-theme')
-makedepends=('cmake' 'git')
+depends=('qt6-base' 'qt6-svg' 'pipewire' 'opus' 'libogg' 'sqlite' 'gcc-libs' 'glibc' 'hicolor-icon-theme'
+         'vulkan-icd-loader')
+makedepends=('cmake' 'git' 'vulkan-headers' 'shaderc')
 options=('!debug')
 checkdepends=('wireplumber')
 optdepends=('wireplumber: PipeWire session manager (needed for audio devices)'
             'ffmpeg: importing MP3, M4A, MP4 and other recordings'
-            'qt6-wayland: native Wayland window')
+            'qt6-wayland: native Wayland window'
+            'vulkan-driver: transcripts and notes on the graphics card')
 source=("$pkgname::git+$url.git#tag=v$pkgver")
 sha256sums=('SKIP')
 
 build() {
   cmake -S "$pkgname" -B build \
     -DCMAKE_BUILD_TYPE=None \
-    -DCMAKE_INSTALL_PREFIX=/usr
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DAFTERLINE_VULKAN=ON
   cmake --build build
 }
 

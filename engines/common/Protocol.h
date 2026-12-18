@@ -32,4 +32,17 @@ bool writeJsonFile(const QString &path, const QJsonObject &object, QString *erro
 // Physical cores minus one, at least one: leaves room for the call itself.
 int defaultThreads();
 
+// The graphics card the engines use (after ggml has loaded its backends).
+struct Gpu {
+    void *device = nullptr;  // ggml_backend_dev_t
+    int index = -1;          // among ggml's GPU devices, in ggml's order (whisper's gpu_device)
+    QString name;
+    size_t freeBytes = 0, totalBytes = 0;
+    bool valid() const { return device != nullptr; }
+};
+// The graphics card to use: a dedicated card (NVIDIA, AMD, Intel Arc) if
+// there is one, the one with the most memory; otherwise the graphics built
+// into the processor. Invalid when there is none (or no Vulkan driver).
+Gpu pickGpu();
+
 }  // namespace engine

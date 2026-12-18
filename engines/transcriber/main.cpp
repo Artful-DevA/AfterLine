@@ -780,12 +780,49 @@ int main(int argc, char **argv)
     whisper_context_params cparams = whisper_context_default_params();
 #ifdef __APPLE__
     gpu = true;  // Metal on every Mac AfterLine runs on
+    cparams.use_gpu = true;
+#else
+    cparams.use_gpu = false;
+    if (gpu) {
+        // A graphics card through Vulkan, when there is one: the same model
+        // and the same results, many times faster than the processor.
+        const Gpu card = pickGpu();
+        if (card.valid()) {
+            cparams.use_gpu = true;
+            cparams.gpu_device = card.index;
+            emitEvent({{"type", "device"}, {"name", card.name}});
+            std::fprintf(stderr, "transcriber: using %s (%zu MB free)\n", qPrintable(card.name),
+                         card.freeBytes / (1024 * 1024));
+        } else {
+            std::fputs("transcriber: no graphics card found; using the processor\n", stderr);
+        }
+    }
 #endif
-    cparams.use_gpu = gpu;
-    whisper_context *ctx = whisper_init_from_file_with_params(modelPath.toLocal8Bit().constData(), cparams);
+    const QByteArray modelFile = modelPath.toLocal8Bit();
+    whisper_context *ctx = whisper_init_from_file_with_params(modelFile.constData(), cparams);
+    if (!ctx && cparams.use_gpu) {
+        std::fputs("transcriber: the graphics card could not load the model; using the processor\n", stderr);
+        cparams.use_gpu = false;
+        emitEvent({{"type", "device"}, {"name", QString()}});
+        ctx = whisper_init_from_file_with_params(modelFile.constData(), cparams);
+    }
     if (!ctx)
         fail("The speech recognition model could not be loaded. It may be damaged: remove it in "
              "Settings → AI models and download it again.");
+    // If the graphics card fails partway (its driver, its memory), the rest
+    // is done on the processor instead of losing the transcript.
+    auto fallBackToCpu = [&]() -> bool {
+        if (!cparams.use_gpu)
+            return false;
+        std::fputs("transcriber: the graphics card failed; continuing on the processor\n", stderr);
+        whisper_free(ctx);
+        cparams.use_gpu = false;
+        emitEvent({{"type", "device"}, {"name", QString()}});
+        ctx = whisper_init_from_file_with_params(modelFile.constData(), cparams);
+        if (!ctx)
+            fail("The speech recognition model could not be loaded on the processor.");
+        return true;
+    };
 
     whisper_full_params params = whisper_full_default_params(
         quality == "accurate" ? WHISPER_SAMPLING_BEAM_SEARCH : WHISPER_SAMPLING_GREEDY);
@@ -901,7 +938,10 @@ int main(int argc, char **argv)
                     if (piece.size() < size_t(kRate) + 1600)
                         piece.resize(size_t(kRate) + 1600, 0.f);
                     state.stage = label;
-                    if (whisper_full(ctx, params, piece.data(), int(piece.size())) != 0) {
+                    int rc = whisper_full(ctx, params, piece.data(), int(piece.size()));
+                    if (rc != 0 && !g_abort && fallBackToCpu())
+                        rc = whisper_full(ctx, params, piece.data(), int(piece.size()));
+                    if (rc != 0) {
                         if (g_abort)
                             break;
                         whisper_free(ctx);

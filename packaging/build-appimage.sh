@@ -17,6 +17,7 @@ apt-get install -y -q --no-install-recommends build-essential cmake pkg-config g
     qt6-base-dev qt6-base-dev-tools libqt6svg6-dev qt6-wayland libgl-dev libpipewire-0.3-dev libopus-dev \
     libogg-dev libsqlite3-dev wget file patchelf libfuse2 squashfs-tools
 git config --global --add safe.directory '*' 2>/dev/null || true
+. packaging/vulkan-tools.sh
 
 ARCH=$(uname -m)
 fetch() {
@@ -40,7 +41,8 @@ export APPIMAGE_EXTRACT_AND_RUN=1
 export PATH="$TOOLS:$PATH"
 
 BUILD=build-appimage
-cmake -S . -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DAFTERLINE_BUILD_TESTS=OFF
+cmake -S . -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DAFTERLINE_BUILD_TESTS=OFF \
+    -DAFTERLINE_VULKAN=ON
 cmake --build "$BUILD" -j"$(nproc)"
 rm -rf "$BUILD/AppDir"
 DESTDIR="$PWD/$BUILD/AppDir" cmake --install "$BUILD"

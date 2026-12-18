@@ -45,6 +45,10 @@ QString Settings::quality() const { return m_s.value("processing/quality", "bala
 void Settings::setQuality(const QString &q) { m_s.setValue("processing/quality", q); }
 int Settings::threads() const { return m_s.value("processing/threads", 0).toInt(); }
 void Settings::setThreads(int n) { m_s.setValue("processing/threads", n); }
+bool Settings::useGpu() const { return m_s.value("processing/gpu", true).toBool(); }
+void Settings::setUseGpu(bool on) { m_s.setValue("processing/gpu", on); }
+QString Settings::lastDevice() const { return m_s.value("processing/lastDevice").toString(); }
+void Settings::setLastDevice(const QString &name) { m_s.setValue("processing/lastDevice", name); }
 QString Settings::theme() const { return m_s.value("ui/theme", "system").toString(); }
 void Settings::setTheme(const QString &t) { m_s.setValue("ui/theme", t); }
 bool Settings::closeToTray() const { return m_s.value("ui/closeToTray", true).toBool(); }

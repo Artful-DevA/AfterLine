@@ -18,6 +18,7 @@
 
 #include <ggml-backend.h>
 #include <llama.h>
+#include <llama-ext.h>  // memory measurement (llama.cpp's staging API; pinned version)
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -49,35 +50,63 @@ public:
             llama_model_free(m_model);
     }
 
-    bool load(const QString &path, int ctx, int threads, QString *error)
+    // `gpu`: use a graphics card when there is one (not on a Mac, where
+    // Metal is always used). As much of the model as fits in the card's free
+    // memory goes there; the rest stays with the processor.
+    bool load(const QString &path, int ctx, int threads, bool gpu, QString *error)
     {
-        llama_model_params mp = llama_model_default_params();
+        m_path = path.toLocal8Bit();
+        m_cp = llama_context_default_params();
+        m_cp.n_ctx = uint32_t(ctx);
+        m_cp.n_batch = 512;
+        m_cp.n_threads = threads;
+        m_cp.n_threads_batch = threads;
+        m_cp.no_perf = true;
 #ifdef __APPLE__
+        Q_UNUSED(gpu);
+        llama_model_params mp = llama_model_default_params();
         mp.n_gpu_layers = 999;  // Metal: Apple silicon shares memory with the GPU
+        return open(mp, error);
 #else
-        mp.n_gpu_layers = 0;
+        if (gpu) {
+            const Gpu card = pickGpu();
+            const int layers = card.valid() ? layersThatFit(card) : 0;
+            if (layers > 0) {
+                std::fprintf(stderr, "summarizer: using %s for %d of %d layers (%zu MB free)\n",
+                             qPrintable(card.name), std::min(layers, m_layers), m_layers,
+                             card.freeBytes / (1024 * 1024));
+                m_devices = {ggml_backend_dev_t(card.device), nullptr};
+                llama_model_params mp = llama_model_default_params();
+                mp.devices = m_devices.data();
+                mp.n_gpu_layers = layers;
+                if (open(mp, error)) {
+                    m_onGpu = true;
+                    emitEvent({{"type", "device"}, {"name", card.name}});
+                    return true;
+                }
+                std::fputs("summarizer: the graphics card could not load the model; using the processor\n", stderr);
+                close();
+            } else if (card.valid()) {
+                std::fprintf(stderr, "summarizer: not enough free memory on %s; using the processor\n",
+                             qPrintable(card.name));
+            } else {
+                std::fputs("summarizer: no graphics card found; using the processor\n", stderr);
+            }
+        }
+        return openOnCpu(error);
 #endif
-        m_model = llama_model_load_from_file(path.toLocal8Bit().constData(), mp);
-        if (!m_model) {
-            *error = "The notes model could not be loaded. It may be damaged: remove it in Settings → AI "
-                     "models and download it again.";
+    }
+
+    // After the graphics card failed partway: the same model on the processor.
+    bool fallBackToCpu()
+    {
+        if (!m_onGpu)
             return false;
-        }
-        m_vocab = llama_model_get_vocab(m_model);
-        llama_context_params cp = llama_context_default_params();
-        cp.n_ctx = uint32_t(ctx);
-        cp.n_batch = 512;
-        cp.n_threads = threads;
-        cp.n_threads_batch = threads;
-        cp.no_perf = true;
-        m_ctx = llama_init_from_model(m_model, cp);
-        if (!m_ctx) {
-            *error = "Not enough memory for the notes model. Close other applications or choose the "
-                     "smaller notes model in Settings → AI models.";
-            return false;
-        }
-        const char *tmpl = llama_model_chat_template(m_model, nullptr);
-        m_template = tmpl ? tmpl : "chatml";
+        std::fputs("summarizer: the graphics card failed; continuing on the processor\n", stderr);
+        close();
+        QString error;
+        if (!openOnCpu(&error))
+            fail(error);
         return true;
     }
 
@@ -95,6 +124,18 @@ public:
     // step that runs out of time gives up and the caller falls back.
     QJsonObject generate(const QString &system, const QString &user, const QString &grammar, int maxTokens,
                          const std::function<void(double)> &onProgress, QString *error, int timeLimitSeconds = 0)
+    {
+        m_decodeFailed = false;
+        QJsonObject result = generateOnce(system, user, grammar, maxTokens, onProgress, error, timeLimitSeconds);
+        if (m_decodeFailed && !g_abort && fallBackToCpu()) {
+            m_decodeFailed = false;
+            result = generateOnce(system, user, grammar, maxTokens, onProgress, error, timeLimitSeconds);
+        }
+        return result;
+    }
+
+    QJsonObject generateOnce(const QString &system, const QString &user, const QString &grammar, int maxTokens,
+                             const std::function<void(double)> &onProgress, QString *error, int timeLimitSeconds)
     {
         const QByteArray sys = system.toUtf8(), usr = user.toUtf8();
         llama_chat_message msgs[2] = {{"system", sys.constData()}, {"user", usr.constData()}};
@@ -126,6 +167,7 @@ public:
                 return {};
             const int k = std::min(batch, n - i);
             if (llama_decode(m_ctx, llama_batch_get_one(tokens.data() + i, k)) != 0) {
+                m_decodeFailed = true;
                 *error = "The notes model failed while reading the transcript.";
                 return {};
             }
@@ -168,8 +210,10 @@ public:
             const int pn = llama_token_to_piece(m_vocab, tok, piece, sizeof(piece), 0, false);
             if (pn > 0)
                 out.append(piece, pn);
-            if (llama_decode(m_ctx, llama_batch_get_one(&tok, 1)) != 0)
+            if (llama_decode(m_ctx, llama_batch_get_one(&tok, 1)) != 0) {
+                m_decodeFailed = !g_abort;
                 break;
+            }
             if (i % 16 == 0)
                 onProgress(0.7 + 0.3 * double(i) / maxTokens);
             // The grammar ends at the closing brace of the root object.
@@ -193,6 +237,110 @@ public:
     }
 
 private:
+    bool open(const llama_model_params &mp, QString *error)
+    {
+        m_model = llama_model_load_from_file(m_path.constData(), mp);
+        if (!m_model) {
+            *error = "The notes model could not be loaded. It may be damaged: remove it in Settings → AI "
+                     "models and download it again.";
+            return false;
+        }
+        m_vocab = llama_model_get_vocab(m_model);
+        m_ctx = llama_init_from_model(m_model, m_cp);
+        if (!m_ctx) {
+            *error = "Not enough memory for the notes model. Close other applications or choose the "
+                     "smaller notes model in Settings → AI models.";
+            return false;
+        }
+        const char *tmpl = llama_model_chat_template(m_model, nullptr);
+        m_template = tmpl ? tmpl : "chatml";
+        return true;
+    }
+
+    bool openOnCpu(QString *error)
+    {
+        m_onGpu = false;
+        m_devices = {nullptr};  // no devices: the processor only
+        llama_model_params mp = llama_model_default_params();
+        mp.devices = m_devices.data();
+        mp.n_gpu_layers = 0;
+        if (open(mp, error)) {
+            emitEvent({{"type", "device"}, {"name", QString()}});
+            return true;
+        }
+        return false;
+    }
+
+    void close()
+    {
+        if (m_ctx)
+            llama_free(m_ctx);
+        if (m_model)
+            llama_model_free(m_model);
+        m_ctx = nullptr;
+        m_model = nullptr;
+    }
+
+    // Graphics memory the model and its context would take with `layers`
+    // layers on the card, measured by llama.cpp without allocating anything.
+    // Also learns the number of layers. Returns 0 if it cannot be measured.
+    size_t needs(const Gpu &card, int layers)
+    {
+        std::vector<ggml_backend_dev_t> devices{ggml_backend_dev_t(card.device), nullptr};
+        llama_model_params mp = llama_model_default_params();
+        mp.devices = devices.data();
+        mp.n_gpu_layers = layers;
+        mp.no_alloc = true;
+        mp.load_mode = LLAMA_LOAD_MODE_NONE;
+        llama_model *model = llama_model_load_from_file(m_path.constData(), mp);
+        if (!model)
+            return 0;
+        m_layers = llama_model_n_layer(model);
+        size_t bytes = 0;
+        if (llama_context *ctx = llama_init_from_model(model, m_cp)) {
+            for (const auto &[buft, mb] : llama_get_memory_breakdown(ctx))
+                if (!ggml_backend_buft_is_host(buft) && ggml_backend_buft_get_device(buft) == card.device)
+                    bytes += mb.total();
+            llama_free(ctx);
+        }
+        llama_model_free(model);
+        return bytes;
+    }
+
+    // As many layers as fit in the card's free memory, keeping a margin for
+    // the desktop, the browser and the call. 0: use the processor.
+    int layersThatFit(const Gpu &card)
+    {
+        constexpr size_t kMargin = 600ull * 1024 * 1024;
+        if (card.freeBytes <= kMargin)
+            return 0;
+        const size_t room = card.freeBytes - kMargin;
+        const size_t full = needs(card, -1);
+        if (full == 0 || m_layers <= 0)
+            return 0;
+        if (full <= room)
+            return m_layers + 1;  // every layer, and the output layer
+        // Partly on the card: estimate from the cost of one layer, then
+        // check, stepping down until it fits.
+        const size_t base = needs(card, 0);
+        const double perLayer = double(full > base ? full - base : full) / (m_layers + 1);
+        int layers = int(std::min<double>(m_layers, double(room > base ? room - base : 0) / perLayer));
+        while (layers >= m_layers / 4) {
+            const size_t bytes = needs(card, layers);
+            if (bytes > 0 && bytes <= room)
+                return layers;
+            layers -= std::max(1, m_layers / 12);
+        }
+        return 0;  // a sliver of the model on the card is not worth the copying
+    }
+
+    QByteArray m_path;
+    llama_context_params m_cp{};
+    std::vector<ggml_backend_dev_t> m_devices;
+    int m_layers = 0;
+    bool m_onGpu = false;
+    bool m_decodeFailed = false;
+
     llama_model *m_model = nullptr;
     llama_context *m_ctx = nullptr;
     const llama_vocab *m_vocab = nullptr;
@@ -204,7 +352,7 @@ void usage()
     std::fputs("usage: afterline-summarizer --model FILE --transcript FILE --output FILE [--title T] [--names \"A, B\"]\n"
                "       afterline-summarizer --model FILE --ask QUESTION --passages FILE --output FILE\n"
                "       afterline-summarizer --model FILE --classify NOTES --folders FILE [--title T] --output FILE\n"
-               "       [--threads N] [--ctx TOKENS] [--language CODE]\n", stderr);
+               "       [--threads N] [--ctx TOKENS] [--language CODE] [--gpu]\n", stderr);
 }
 
 QJsonObject readJson(const QString &path)
@@ -282,6 +430,7 @@ int main(int argc, char **argv)
     QString modelPath, transcriptPath, output, title, question, passagesPath, language, classifyNotes, foldersPath;
     QString names;  // names and terms spelled the person's way
     int threads = defaultThreads(), ctx = 8192;
+    bool gpu = false;
     const QStringList args = app.arguments();
     for (int i = 1; i < args.size(); ++i) {
         const QString a = args[i];
@@ -304,6 +453,7 @@ int main(int argc, char **argv)
         else if (a == "--language") language = next();
         else if (a == "--threads") threads = std::max(1, next().toInt());
         else if (a == "--ctx") ctx = std::max(2048, next().toInt());
+        else if (a == "--gpu") gpu = true;
         else if (a == "--version") {
             std::printf("afterline-summarizer %s\n", AFTERLINE_VERSION);
             return 0;
@@ -325,7 +475,7 @@ int main(int argc, char **argv)
     progress(0, "Loading the notes model");
     Model model;
     QString error;
-    if (!model.load(modelPath, ctx, threads, &error))
+    if (!model.load(modelPath, ctx, threads, gpu, &error))
         fail(error);
 
     if (ask)

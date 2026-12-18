@@ -4,7 +4,7 @@
 #   dist/AfterLine/bin/afterline.exe (+ Qt and runtime DLLs)
 #   dist/AfterLine/lib/afterline/{transcriber,summarizer}/ (engines + DLLs)
 # Packages: mingw-w64-ucrt-x86_64-{toolchain,cmake,ninja,pkgconf,qt6-base,
-#   qt6-svg,qt6-tools,opus,libogg,sqlite3}
+#   qt6-svg,qt6-tools,opus,libogg,sqlite3,vulkan-headers,vulkan-loader,shaderc}
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 root=$PWD
@@ -12,7 +12,7 @@ build=${BUILD_DIR:-build-windows}
 dist=$root/dist/AfterLine
 
 cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$dist" \
-  ${AFTERLINE_EXTRA_CMAKE:-}
+  -DAFTERLINE_VULKAN=ON ${AFTERLINE_EXTRA_CMAKE:-}
 cmake --build "$build"
 if [ "${SKIP_TESTS:-0}" != 1 ]; then
   # Qt Test output does not reach ctest on Windows, so on failure run each
@@ -37,8 +37,10 @@ windeployqt6 --release --no-translations --no-compiler-runtime --no-system-d3d-c
 # Qt Core for the engines), copied next to that program. Windows looks for a
 # DLL's own dependencies next to the program, so the DLLs of Qt's plugins
 # (bin/platforms/...) go into bin as well.
+# vulkan-1.dll is not copied: it comes with the graphics driver, and without
+# one the engines' Vulkan backend simply does not load (the processor is used).
 copy_deps() {  # file, destination directory
-  ldd "$1" | awk '/=> \/ucrt64\// {print $3}' | sort -u | while read -r dll; do
+  ldd "$1" | awk '/=> \/ucrt64\// {print $3}' | { grep -iv '/vulkan-1\.dll$' || true; } | sort -u | while read -r dll; do
     [ -f "$2/$(basename "$dll")" ] || cp "$dll" "$2/"
   done
 }
