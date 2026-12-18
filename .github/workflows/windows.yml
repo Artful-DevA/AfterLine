@@ -86,15 +86,14 @@ jobs:
           Invoke-WebRequest "https://github.com/pal1000/mesa-dist-win/releases/download/26.3.2/$mesa" -OutFile $mesa
           if ((Get-FileHash $mesa -Algorithm SHA256).Hash -ne "C84F03AB5732298821E9D72C9D459F5301A1F1A98CE9A195F0E5FABFC8056D08") { throw "Mesa: wrong checksum" }
           7z x -omesa $mesa x64/vulkan_lvp.dll x64/lvp_icd.x86_64.json | Out-Null
-          $env:VK_DRIVER_FILES = (Resolve-Path mesa/x64/lvp_icd.x86_64.json).Path
-          $env:VK_ICD_FILENAMES = $env:VK_DRIVER_FILES  # older loaders
-          $env:VK_LOADER_DEBUG = "error,warn,driver"
+          # Registered like a real driver: the build machine runs as administrator, and
+          # the Vulkan loader ignores VK_DRIVER_FILES in elevated programs.
+          $icd = (Resolve-Path mesa/x64/lvp_icd.x86_64.json).Path
+          New-Item -Path "HKLM:\SOFTWARE\Khronos\Vulkan\Drivers" -Force | Out-Null
+          New-ItemProperty -Path "HKLM:\SOFTWARE\Khronos\Vulkan\Drivers" -Name $icd -Value 0 -PropertyType DWord -Force | Out-Null
           $env:GGML_VK_VISIBLE_DEVICES = "0"
-          # A Vulkan loader normally comes with the graphics driver; this machine may have none.
-          Write-Host "System vulkan-1.dll: $(Test-Path "$env:WINDIR\System32\vulkan-1.dll"); MSYS2 loader: $(Get-ChildItem vkloader)"
-          $env:PATH = (Resolve-Path vkloader).Path + ";" + $env:PATH
-          python -c "import ctypes, sys; ctypes.WinDLL(sys.argv[1], winmode=0); print('ggml-vulkan.dll loads')" `
-            (Resolve-Path dist/AfterLine/lib/afterline/transcriber/ggml-vulkan.dll).Path
+          # A Vulkan loader normally comes with the graphics driver; this machine has none.
+          if (-not (Test-Path "$env:WINDIR\System32\vulkan-1.dll")) { $env:PATH = (Resolve-Path vkloader).Path + ";" + $env:PATH }
           python tests/gpu_check.py --engines dist/AfterLine/lib/afterline --whisper models/ggml-base-q5_1.bin `
             --vad models/ggml-silero-v6.2.0.bin --llm models/Qwen3-0.6B-Q8_0.gguf --report gpu-lavapipe.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
