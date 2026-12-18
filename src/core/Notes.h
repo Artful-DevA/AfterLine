@@ -47,6 +47,11 @@ int detailedPointCount(const MeetingNotes &notes);
 // tasks.json so regenerating notes keeps them.
 QSet<QString> loadDoneTasks(const QString &path);
 bool saveDoneTasks(const QString &path, const QSet<QString> &done);
+// Action items that the transcript shows were already done before the
+// meeting ended: promised, then "I've sent it" / "it's in the chat" /
+// "done" from the same side within 15 minutes. Returns their task texts.
+class Transcript;
+QStringList tasksDoneDuringMeeting(const MeetingNotes &notes, const Transcript &transcript);
 QString timeLink(double seconds);
 // Parses "afterline:t=754.2"; returns -1 if it is not a time link.
 double parseTimeLink(const QString &url);

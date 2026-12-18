@@ -3,6 +3,7 @@
 
 
 #include "app/ModelCatalog.h"
+#include "app/Tasks.h"
 #include "core/Json.h"
 #include "core/Notes.h"
 #include "ui/Dialogs.h"
@@ -189,6 +190,7 @@ void NotesView::load(const MeetingInfo &meeting, const QString &emptyMessage, co
         }
         // Short first, whatever the length of the meeting; everything on
         // request.
+        autoTickTasks(meeting);
         const QSet<QString> done = loadDoneTasks(meeting.path("tasks.json"));
         int hidden = 0;
         if (m_showDetails) {

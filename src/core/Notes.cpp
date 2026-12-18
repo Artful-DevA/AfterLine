@@ -84,7 +84,80 @@ bool saveDoneTasks(const QString &path, const QSet<QString> &done)
 {
     QStringList list(done.begin(), done.end());
     list.sort();
-    return writeJsonFile(path, QJsonObject{{"done", QJsonArray::fromStringList(list)}});
+    QJsonObject o = readJsonFile(path);  // keeps what else is kept there
+    o["done"] = QJsonArray::fromStringList(list);
+    return writeJsonFile(path, o);
+}
+
+QStringList tasksDoneDuringMeeting(const MeetingNotes &notes, const Transcript &transcript)
+{
+    using RE = QRegularExpression;
+    const auto ci = RE::CaseInsensitiveOption;
+    // What kind of task it is, and how its completion is said out loud.
+    static const RE sendTask(R"(\b(send|e-?mail|share|forward|post|drop|paste|message|text|dm|link)\b)", ci);
+    static const RE bookTask(R"(\b(book|schedule|set up|invite|calendar|reserve)\b)", ci);
+    static const RE makeTask(R"(\b(add|create|update|fix|upload|change|edit|write|make|put|move|rename|assign|file)\b)", ci);
+    static const QString who = R"(\b(i|i've|i have|we|we've|we have|just|already)\s+(just\s+|already\s+)?)";
+    static const RE sendDone(who + R"((sent|shared|posted|dropped|e-?mailed|forwarded|pasted|messaged|texted)\b|)"
+                             R"(\b(it'?s|that'?s|they'?re|the link'?s|link is)\s+(now\s+)?in (the|your) (chat|inbox|email)\b|)"
+                             R"(\bcheck (the chat|your (e-?mail|inbox|messages|dms?))\b)", ci);
+    static const RE bookDone(who + R"((booked|scheduled|invited|reserved|sent (you )?(the|an) invite|set (it|that) up)\b|)"
+                             R"(\b(it'?s|that'?s)\s+(now\s+)?(in|on) (the|your) calendar\b)", ci);
+    static const RE makeDone(who + R"((added|created|updated|fixed|uploaded|changed|edited|written|made|put|moved|renamed|assigned|filed)\b)", ci);
+    static const RE anyDone(R"(\b(all done|that'?s done|it'?s done|done and done)\b|^\W*done\W*$)", ci);
+    // Not a completion: a negation, or something done before the meeting.
+    static const RE notDone(R"(\b(not|never)\b|n't\b|\b(yesterday|last (week|night|time|month)|earlier today|this morning|before the (call|meeting))\b)", ci);
+    static const RE promise(R"(\b(i'?ll|i will|we'?ll|we will|let me|i can|i'?m going to|i'?m gonna|going to|will do)\b)", ci);
+    static const RE sentenceEnd(R"((?<=[.!?])\s+)");
+
+    bool hasMic = false;
+    for (const auto &s : transcript.segments)
+        hasMic |= s.source == "microphone";
+    QStringList out;
+    for (const auto v : notes.data["action_items"].toArray()) {
+        const QJsonObject o = v.toObject();
+        const QString task = o["task"].toString();
+        const double start = o["start"].toDouble(-1);
+        if (task.isEmpty() || start < 0)
+            continue;
+        QList<const RE *> done{&anyDone};
+        if (sendTask.match(task).hasMatch())
+            done << &sendDone;
+        if (bookTask.match(task).hasMatch())
+            done << &bookDone;
+        if (makeTask.match(task).hasMatch())
+            done << &makeDone;
+        // Whose words count: the owner's side of the call.
+        const QString owner = o["owner"].toString();
+        const bool you = owner.compare("You", Qt::CaseInsensitive) == 0;
+        bool found = false;
+        for (const auto &s : transcript.segments) {
+            if (found || s.end <= start || s.start > start + 15 * 60)
+                continue;
+            if (hasMic && !owner.isEmpty() && (s.source == "microphone") != you)
+                continue;
+            QStringList sentences = s.text.split(sentenceEnd, Qt::SkipEmptyParts);
+            // In the segment where it was promised, only what comes after the promise.
+            if (s.start <= start) {
+                int i = 0;
+                while (i < sentences.size() && !promise.match(sentences[i]).hasMatch())
+                    ++i;
+                sentences = sentences.mid(i + 1);
+            }
+            for (const QString &sentence : sentences) {
+                if (sentence.trimmed().endsWith('?') || notDone.match(sentence).hasMatch() ||
+                    promise.match(sentence).hasMatch())
+                    continue;
+                for (const RE *re : done)
+                    found |= re->match(sentence).hasMatch();
+                if (found)
+                    break;
+            }
+        }
+        if (found)
+            out << task;
+    }
+    return out;
 }
 
 QString meetingTypeName(const QString &type)

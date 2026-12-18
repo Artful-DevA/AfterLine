@@ -2,7 +2,9 @@
 #include "app/Tasks.h"
 
 #include "app/MeetingStore.h"
+#include "core/Json.h"
 #include "core/Notes.h"
+#include "core/Transcript.h"
 
 #include <QFile>
 #include <QJsonDocument>
@@ -13,6 +15,46 @@
 #include <algorithm>
 
 namespace afterline {
+
+void autoTickTasks(const MeetingInfo &m)
+{
+    const QString path = m.path("tasks.json");
+    MeetingNotes n = loadNotes(m.path("notes.json"));
+    if (n.isEmpty())
+        return;
+    QJsonObject o = readJsonFile(path);
+    QStringList seen;
+    for (const auto v : o["autoSeen"].toArray())
+        seen << v.toString();
+    QJsonArray fresh;
+    for (const auto v : n.data["action_items"].toArray()) {
+        const QString task = v.toObject()["task"].toString();
+        if (!task.isEmpty() && !seen.contains(task))
+            fresh << v;
+    }
+    if (fresh.isEmpty())
+        return;
+    Transcript t;
+    if (!t.load(m.path("transcript.json")))
+        return;
+    n.data["action_items"] = fresh;
+    const QStringList doneNow = tasksDoneDuringMeeting(n, t);
+    QSet<QString> done = loadDoneTasks(path);
+    QJsonArray autoDone = o["autoDone"].toArray();
+    QJsonArray seenOut = o["autoSeen"].toArray();
+    for (const auto v : fresh)
+        seenOut << v.toObject()["task"].toString();
+    for (const QString &task : doneNow) {
+        done.insert(task);
+        autoDone << task;
+    }
+    o["autoSeen"] = seenOut;
+    o["autoDone"] = autoDone;
+    QStringList list(done.begin(), done.end());
+    list.sort();
+    o["done"] = QJsonArray::fromStringList(list);
+    writeJsonFile(path, o);
+}
 
 QVector<TaskItem> collectTasks(const MeetingStore &store, bool onlyMine, const QStringList &meetingIds)
 {
@@ -25,8 +67,12 @@ QVector<TaskItem> collectTasks(const MeetingStore &store, bool onlyMine, const Q
             continue;
         if (!QFile::exists(m.path("notes.json")))
             continue;
+        autoTickTasks(m);
         const MeetingNotes n = loadNotes(m.path("notes.json"));
         const QSet<QString> done = loadDoneTasks(m.path("tasks.json"));
+        QStringList autoDone;
+        for (const auto v : readJsonFile(m.path("tasks.json"))["autoDone"].toArray())
+            autoDone << v.toString();
         QVector<TaskItem> items;
         for (const auto v : n.data["action_items"].toArray()) {
             const QJsonObject o = v.toObject();
@@ -39,6 +85,7 @@ QVector<TaskItem> collectTasks(const MeetingStore &store, bool onlyMine, const Q
             t.due = o["due"].toString();
             t.start = o["start"].toDouble(-1);
             t.done = done.contains(t.task);
+            t.doneInMeeting = t.done && autoDone.contains(t.task);
             t.mine = t.owner.compare("You", Qt::CaseInsensitive) == 0;
             if (t.task.isEmpty() || (onlyMine && !t.mine))
                 continue;

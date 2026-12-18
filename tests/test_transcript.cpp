@@ -155,6 +155,52 @@ private Q_SLOTS:
         QCOMPARE(withoutTimeLinks(notesToMarkdown(n)), notesToMarkdown(n, false));
     }
 
+    void tasksDoneDuringTheMeetingAreFound()
+    {
+        auto seg = [](double start, const char *src, const char *text) {
+            TranscriptSegment s;
+            s.start = start;
+            s.end = start + 10;
+            s.source = src;
+            s.text = text;
+            return s;
+        };
+        auto item = [](const char *task, const char *owner, double start) {
+            return QJsonObject{{"task", task}, {"owner", owner}, {"start", start}};
+        };
+        Transcript t;
+        t.segments = {seg(100, "microphone", "I'll send you the link to the doc."),
+                      seg(110, "computer", "Great, thanks."),
+                      seg(130, "microphone", "Okay, I've sent it. It's in the chat."),
+                      seg(200, "microphone", "I'll book the room for Thursday."),
+                      seg(210, "computer", "Maria, can you update the pricing page?"),
+                      seg(220, "computer", "Sure, I'll update it tomorrow."),
+                      seg(400, "microphone", "I haven't booked it yet, I'll do it after."),
+                      seg(500, "computer", "Did you send the invoice?"),
+                      seg(600, "microphone", "I'll email the deck. I sent the old one yesterday.")};
+        MeetingNotes n;
+        n.data = QJsonObject{{"action_items", QJsonArray{
+            item("Send the link to the doc", "You", 100),
+            item("Book the room for Thursday", "You", 200),
+            item("Update the pricing page", "Maria", 210),
+            item("Email the deck", "You", 600),
+            item("Send the invoice", "", 500)}}};
+        const QStringList done = tasksDoneDuringMeeting(n, t);
+        QCOMPARE(done, QStringList{"Send the link to the doc"});
+
+        // The other side's "done" counts for their task, not for yours.
+        t.segments << seg(230, "computer", "Okay, I've updated it, it's live.") << seg(240, "microphone", "Booked it, all done.");
+        const QStringList more = tasksDoneDuringMeeting(n, t);
+        QVERIFY(more.contains("Update the pricing page"));
+        QVERIFY(more.contains("Book the room for Thursday"));
+        // Too late: more than 15 minutes after the promise.
+        Transcript late;
+        late.segments = {seg(100, "microphone", "I'll send the link."), seg(2000, "microphone", "I've sent it.")};
+        MeetingNotes one;
+        one.data = QJsonObject{{"action_items", QJsonArray{item("Send the link", "You", 100)}}};
+        QVERIFY(tasksDoneDuringMeeting(one, late).isEmpty());
+    }
+
     void synthesisKeepsCitationsAndLosesNothing()
     {
         // The merged, cited facts of a meeting.

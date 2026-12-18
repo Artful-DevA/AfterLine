@@ -195,6 +195,8 @@ void TasksView::reload()
         if (everyone && !t.owner.isEmpty())
             meta << (t.mine ? tr("You") : t.owner);
         meta << t.meetingTitle << QLocale().toString(t.meetingDate.date(), "d MMM");
+        if (t.doneInMeeting)
+            meta << tr("done during the meeting");
         auto *m = label(meta.join("  ·  "), "Muted");
         tv->addWidget(m);
         h->addLayout(tv, 1);

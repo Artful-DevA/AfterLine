@@ -7,6 +7,7 @@ All notable changes to AfterLine are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- Tasks you finish during the meeting tick themselves off. When the transcript shows a task was done before the call ended ("I'll send you the link" … "Okay, I've sent it, it's in the chat"; "I'll book the room" … "Booked it, all done"), it is ticked in the notes and moves to Done in My tasks, marked "done during the meeting". Only the owner's side of the call counts, within 15 minutes of the promise; "I haven't sent it yet", questions and things done before the meeting don't. Untick one and it stays open. Meetings you already have are checked too.
 - Edit notes where you read them. Edit (or a double-click on the notes) turns the notes themselves editable, with the same headings, bullets, tick boxes and clickable times, instead of a box of Markdown code. The cursor lands where you clicked; Ctrl+S saves, Esc cancels and asks before throwing away changes. You edit what is on screen (the short notes, or the full ones when open), and times stay clickable in your version. Copy, export and search get plain times.
 
 ## [0.2.7] - 2026-12-18

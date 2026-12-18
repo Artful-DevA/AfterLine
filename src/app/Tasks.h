@@ -11,6 +11,7 @@
 namespace afterline {
 
 class MeetingStore;
+struct MeetingInfo;
 
 struct TaskItem {
     QString meetingId, meetingTitle;
@@ -19,7 +20,13 @@ struct TaskItem {
     double start = -1;
     bool done = false;
     bool mine = false;  // assigned to "You"
+    bool doneInMeeting = false;  // ticked off by AfterLine: done before the meeting ended
 };
+
+// Ticks off action items the transcript shows were done during the meeting
+// itself ("I'll send the link" … "sent it"). Each task is looked at once, so
+// unticking one keeps it open.
+void autoTickTasks(const MeetingInfo &meeting);
 
 // Newest meetings first; open tasks before done ones within a meeting.
 // Only meetings in `meetingIds` when it is not empty.
