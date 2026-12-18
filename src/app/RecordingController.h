@@ -13,6 +13,7 @@
 
 #include <QElapsedTimer>
 #include <QHash>
+#include <QJsonArray>
 #include <QLockFile>
 #include <QObject>
 #include <QSet>
@@ -64,6 +65,11 @@ public:
     QString meetingId() const { return m_meeting.id; }
     audio::RecorderStatus status() const;
     double elapsed() const;
+    // "Mark this moment": saved at once to the meeting's marks.json. Returns
+    // the mark's number (for addMarkNote), or -1 when not recording.
+    int addMark();
+    void setMarkNote(int index, const QString &note);
+    int markCount() const { return m_marks.size(); }
 
     // Live microphone level on the record page, before recording.
     void startMicrophonePreview(const SourceOption &mic);
@@ -71,6 +77,7 @@ public:
     float microphonePreviewLevel() const { return m_previewLevel.load(); }
 
 Q_SIGNALS:
+    void marked(int index, double seconds);
     void sourcesChanged();
     void recordingStarted(const QString &meetingId);
     void recordingStopped(const QString &meetingId);
@@ -101,6 +108,9 @@ private:
     QString m_audioError;
     std::unique_ptr<audio::Recorder> m_recorder;
     MeetingInfo m_meeting;
+    QJsonArray m_marks;
+    QString m_marksPath;  // kept after stopping, for a late note
+    void saveMarks();
     std::unique_ptr<QLockFile> m_lock;
     QTimer m_poll;
     QTimer m_sourcesDebounce;

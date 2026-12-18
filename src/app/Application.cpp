@@ -326,6 +326,7 @@ void Application::updateTray()
     menu->addSeparator();
     if (m_ctx.recording->recording()) {
         const bool paused = m_ctx.recording->paused();
+        menu->addAction(ui::icon("flag"), tr("Mark this moment"), this, [this] { m_ctx.recording->addMark(); });
         menu->addAction(ui::icon(paused ? "record" : "pause"), paused ? tr("Resume recording") : tr("Pause recording"),
                         this, [this, paused] { paused ? m_ctx.recording->resume() : m_ctx.recording->pause(); });
         const bool micOn = m_ctx.recording->microphoneOn();

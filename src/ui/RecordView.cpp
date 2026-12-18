@@ -252,6 +252,30 @@ QWidget *RecordView::buildIdle()
     return page;
 }
 
+void RecordView::markMoment()
+{
+    if (m_markRow->isVisible())
+        closeMarkNote();  // keep what was typed for the previous mark
+    const int index = m_ctx.recording->addMark();
+    if (index < 0)
+        return;
+    m_markIndex = index;
+    m_markLabel->setText(tr("Marked at %1").arg(formatTime(m_ctx.recording->elapsed())));
+    m_markNote->clear();
+    m_markRow->show();
+    m_markTimer->start();
+}
+
+void RecordView::closeMarkNote()
+{
+    m_markTimer->stop();
+    if (m_markIndex >= 0 && !m_markNote->text().trimmed().isEmpty())
+        m_ctx.recording->setMarkNote(m_markIndex, m_markNote->text());
+    m_markIndex = -1;
+    m_markNote->clear();
+    m_markRow->hide();
+}
+
 QWidget *RecordView::buildRecording()
 {
     auto *page = new QWidget;
@@ -275,12 +299,42 @@ QWidget *RecordView::buildRecording()
     m_stop = new QPushButton(icon("stop", QColor(Qt::white)), tr("Stop and save"));
     m_stop->setObjectName("StopButton");
     m_stop->setToolTip(tr("Stop and save (Ctrl+R)"));
-    for (auto *b : {m_pause, m_stop, m_micButton})
+    m_mark = new QPushButton(icon("flag"), tr("Mark"));
+    m_mark->setObjectName("PauseButton");
+    m_mark->setToolTip(tr("Mark this moment (Ctrl+M). It goes at the top of the notes, with what was just said."));
+    m_mark->setAccessibleName(tr("Mark this moment"));
+    for (auto *b : {m_pause, m_stop, m_micButton, m_mark})
         b->setCursor(Qt::PointingHandCursor);
+    top->addWidget(m_mark);
     top->addWidget(m_micButton);
     top->addWidget(m_pause);
     top->addWidget(m_stop);
     v->addLayout(top);
+
+    // After marking: a short, optional note, then it goes away by itself.
+    m_markRow = new QWidget;
+    auto *mr = new QHBoxLayout(m_markRow);
+    mr->setContentsMargins(0, 0, 0, 0);
+    mr->setSpacing(10);
+    m_markLabel = label({}, "Muted");
+    mr->addWidget(m_markLabel);
+    m_markNote = new QLineEdit;
+    m_markNote->setPlaceholderText(tr("Add a note (optional), then Enter"));
+    m_markNote->setAccessibleName(tr("Note for the marked moment"));
+    m_markNote->setMaxLength(200);
+    mr->addWidget(m_markNote, 1);
+    m_markRow->hide();
+    v->addWidget(m_markRow);
+    m_markTimer = new QTimer(this);
+    m_markTimer->setSingleShot(true);
+    m_markTimer->setInterval(8000);
+    connect(m_markTimer, &QTimer::timeout, this, &RecordView::closeMarkNote);
+    connect(m_markNote, &QLineEdit::textEdited, m_markTimer, qOverload<>(&QTimer::start));
+    connect(m_markNote, &QLineEdit::returnPressed, this, &RecordView::closeMarkNote);
+    connect(m_mark, &QPushButton::clicked, this, &RecordView::markMoment);
+    // Marks from here, Ctrl+M or the tray menu: the button counts them.
+    connect(m_ctx.recording, &RecordingController::marked, this,
+            [this] { m_mark->setText(tr("Mark (%1)").arg(m_ctx.recording->markCount())); });
 
     m_title = new QLineEdit;
     m_title->setObjectName("TitleEdit");
@@ -707,6 +761,10 @@ void RecordView::updateMicButton()
 
 void RecordView::showRecording(bool recording)
 {
+    if (m_markRow && m_markRow->isVisible())
+        closeMarkNote();
+    if (m_mark && recording)
+        m_mark->setText(tr("Mark"));
     m_stack->setCurrentIndex(recording ? 1 : 0);
     if (recording) {
         const MeetingInfo m = m_ctx.store->get(m_ctx.recording->meetingId());

@@ -128,6 +128,7 @@ bool deleteTask(MeetingStore &store, const QString &meetingId, const QString &ta
         }
         if (removed) {
             n.data["action_items"] = kept;
+            n.data.remove("marks");  // added on load from marks.json, not part of the file
             QSaveFile f(m.path("notes.json"));
             if (!f.open(QIODevice::WriteOnly))
                 return false;

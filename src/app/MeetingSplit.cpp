@@ -186,6 +186,24 @@ bool finishSplit(MeetingStore &store, const QString &meetingId, const QString &s
         writeJsonFile(second.path("transcript.json"), b.toJson());
         second.transcriptState = first.transcriptState;
     }
+    // Marked moments go with the part they are in.
+    const QJsonArray marks = readJsonFile(first.path("marks.json"))["marks"].toArray();
+    if (!marks.isEmpty()) {
+        QJsonArray a, b;
+        for (const auto v : marks) {
+            QJsonObject mk = v.toObject();
+            const double mt = mk["t"].toDouble();
+            if (mt < at) {
+                a << mk;
+            } else {
+                mk["t"] = mt - at;
+                b << mk;
+            }
+        }
+        writeJsonFile(first.path("marks.json"), QJsonObject{{"marks", a}});
+        if (!b.isEmpty())
+            writeJsonFile(second.path("marks.json"), QJsonObject{{"marks", b}});
+    }
     // The notes covered both meetings: they are written again for each.
     for (const char *f : {"notes.json", "notes.md", "tasks.json", "transcript.original.json", "live-transcript.json"})
         QFile::remove(first.path(f));
@@ -372,6 +390,20 @@ bool finishTrim(MeetingStore &store, const QString &meetingId, double start, dou
             md.close();
             writeAll(m.path("notes.md"), shiftTimeLinks(text, start).toUtf8());
         }
+    }
+    // Marked moments in the part kept move with it; the others go.
+    const QJsonArray marks = readJsonFile(m.path("marks.json"))["marks"].toArray();
+    if (!marks.isEmpty()) {
+        QJsonArray kept;
+        for (const auto v : marks) {
+            QJsonObject mk = v.toObject();
+            const double mt = mk["t"].toDouble();
+            if (mt >= start && mt <= end) {
+                mk["t"] = mt - start;
+                kept << mk;
+            }
+        }
+        writeJsonFile(m.path("marks.json"), QJsonObject{{"marks", kept}});
     }
     QJsonArray events;
     for (const auto v : m.events) {

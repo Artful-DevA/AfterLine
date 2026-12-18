@@ -15,6 +15,7 @@ class QLineEdit;
 class QPushButton;
 class QStackedWidget;
 class QTextBrowser;
+class QTimer;
 
 namespace afterline::ui {
 
@@ -28,6 +29,8 @@ public:
     void startOrStop();  // Ctrl+R
     void togglePause();
     void toggleMicrophone();
+    // "Mark this moment": the button, Ctrl+M and the tray menu.
+    void markMoment();
     void activate();     // page shown
     void deactivate();   // page hidden
     void preselectSource(const QString &key);  // e.g. the call app that just started
@@ -82,6 +85,13 @@ private:
     QElapsedTimer m_autoStopSince;
     int m_autoStopSeconds = 0;
     QPushButton *m_pause, *m_stop;
+    QPushButton *m_mark = nullptr;
+    QWidget *m_markRow = nullptr;  // shown for a few seconds after marking
+    QLabel *m_markLabel = nullptr;
+    QLineEdit *m_markNote = nullptr;
+    QTimer *m_markTimer = nullptr;
+    int m_markIndex = -1;
+    void closeMarkNote();
     // Live transcript
     QTextBrowser *m_live;
     QCheckBox *m_liveSwitch;

@@ -33,7 +33,7 @@ qint64 folderStamp(const QString &dir)
 {
     // Changes to any of these mean the index entry is stale.
     qint64 stamp = 0;
-    for (const char *f : {"meeting.json", "transcript.json", "notes.json", "notes.md"}) {
+    for (const char *f : {"meeting.json", "transcript.json", "notes.json", "notes.md", "marks.json"}) {
         const QFileInfo fi(dir + "/" + f);
         if (fi.exists())
             stamp = std::max(stamp, fi.lastModified().toMSecsSinceEpoch());

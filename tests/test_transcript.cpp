@@ -3,6 +3,7 @@
 // invented content out of generated notes.
 #include "Notes.h"  // engines/summarizer
 #include "core/Export.h"
+#include "core/Json.h"
 #include "core/Notes.h"
 #include "core/TextCleanup.h"
 #include "core/Transcript.h"
@@ -153,6 +154,44 @@ private Q_SLOTS:
                  QString("- Ship it (0:08, 1:02:03)\n- Done"));
         QCOMPARE(withoutTimeLinks("See [the doc](https://example.com)."), QString("See [the doc](https://example.com)."));
         QCOMPARE(withoutTimeLinks(notesToMarkdown(n)), notesToMarkdown(n, false));
+    }
+
+    void markedMomentsComeFirstWithWhatWasSaid()
+    {
+        QTemporaryDir dir;
+        auto seg = [](double start, const char *text) {
+            TranscriptSegment s;
+            s.start = start;
+            s.end = start + 8;
+            s.source = "computer";
+            s.text = text;
+            return s;
+        };
+        Transcript t;
+        t.segments = {seg(0, "Welcome everyone."), seg(100, "First, the budget."),
+                      seg(110, "We can spend 15 dollars per user."), seg(118, "Pricing is final on Friday."),
+                      seg(200, "Next topic.")};
+        writeJsonFile(dir.filePath("transcript.json"), t.toJson());
+        writeJsonFile(dir.filePath("notes.json"),
+                      QJsonObject{{"gist", "Budget and pricing."}, {"themes", QJsonArray{QJsonObject{{"title", "Budget"}}}},
+                                  {"essentials", QJsonArray{QJsonObject{{"text", "Budget set"}}}}});
+        writeJsonFile(dir.filePath("marks.json"),
+                      QJsonObject{{"marks", QJsonArray{QJsonObject{{"t", 125.0}, {"note", "check with Sam"}},
+                                                       QJsonObject{{"t", 5.0}}}}});
+        const MeetingNotes n = loadNotes(dir.filePath("notes.json"));
+        const QJsonArray marks = n.data["marks"].toArray();
+        QCOMPARE(marks.size(), 2);
+        // The last two lines said up to the moment, and where they start.
+        QCOMPARE(marks[0].toObject()["quote"].toString(), QString("We can spend 15 dollars per user. Pricing is final on Friday."));
+        QCOMPARE(marks[0].toObject()["start"].toDouble(), 110.0);
+        const QString md = notesToMarkdown(n, false);
+        QVERIFY(md.contains("## You marked\n\n- **check with Sam** — “We can spend 15 dollars per user. Pricing is final on Friday.” (1:50)"));
+        QVERIFY(md.indexOf("You marked") < md.indexOf("Essentials"));
+        QVERIFY(md.contains("- “Welcome everyone.” (0:00)"));
+        QVERIFY(briefNotesToMarkdown(n, false).contains("## You marked"));
+        // No marks file: no section.
+        QFile::remove(dir.filePath("marks.json"));
+        QVERIFY(!notesToMarkdown(loadNotes(dir.filePath("notes.json")), false).contains("You marked"));
     }
 
     void tasksDoneDuringTheMeetingAreFound()

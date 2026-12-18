@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "app/RecordingController.h"
 
+#include "core/Json.h"
 #include "core/Transcript.h"
 
 #include <QDir>
@@ -373,6 +374,8 @@ bool RecordingController::start(const SourceOption &computer, const SourceOption
     }
     stopMicrophonePreview();
     m_meeting = m_store.create(computer.label, microphone ? microphone->label : QString());
+    m_marks = {};
+    m_marksPath = m_meeting.path("marks.json");
     m_lock = std::make_unique<QLockFile>(MeetingStore::lockFile(m_meeting));
     m_lock->setStaleLockTime(0);
     m_lock->tryLock(0);
@@ -621,6 +624,34 @@ audio::RecorderStatus RecordingController::status() const
 }
 
 double RecordingController::elapsed() const { return status().seconds; }
+
+int RecordingController::addMark()
+{
+    if (!recording() || !m_meeting.isValid())
+        return -1;
+    const double t = elapsed();
+    m_marks << QJsonObject{{"t", std::round(t * 10) / 10}};
+    saveMarks();
+    event("marked", tr("You marked this moment"));
+    Q_EMIT marked(int(m_marks.size()) - 1, t);
+    return int(m_marks.size()) - 1;
+}
+
+void RecordingController::setMarkNote(int index, const QString &note)
+{
+    // Also right after the recording stopped: a note typed as you stop.
+    if (index < 0 || index >= m_marks.size() || m_marksPath.isEmpty())
+        return;
+    QJsonObject m = m_marks[index].toObject();
+    m["note"] = note.trimmed().left(200);
+    m_marks[index] = m;
+    saveMarks();
+}
+
+void RecordingController::saveMarks()
+{
+    writeJsonFile(m_marksPath, QJsonObject{{"marks", m_marks}});
+}
 
 void RecordingController::event(const QString &type, const QString &message)
 {

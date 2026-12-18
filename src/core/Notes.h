@@ -5,11 +5,14 @@
 // the meeting view turns into "play from here".
 #pragma once
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QSet>
 #include <QString>
 
 namespace afterline {
+
+class Transcript;
 
 struct MeetingNotes {
     QJsonObject data;  // notes.json
@@ -50,7 +53,10 @@ bool saveDoneTasks(const QString &path, const QSet<QString> &done);
 // Action items that the transcript shows were already done before the
 // meeting ended: promised, then "I've sent it" / "it's in the chat" /
 // "done" from the same side within 15 minutes. Returns their task texts.
-class Transcript;
+// Moments marked while recording (marks.json: {"marks":[{"t":754.2,
+// "note":"ask Sam"}]}), each given "quote" (what was said just before) and
+// "start" (where that begins). loadNotes() adds them to the notes as "marks".
+QJsonArray quoteMarks(const QJsonArray &marks, const Transcript &transcript);
 QStringList tasksDoneDuringMeeting(const MeetingNotes &notes, const Transcript &transcript);
 QString timeLink(double seconds);
 // Parses "afterline:t=754.2"; returns -1 if it is not a time link.

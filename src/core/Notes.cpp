@@ -4,6 +4,9 @@
 #include "core/Json.h"
 #include "core/Transcript.h"
 
+#include <QDir>
+#include <QFileInfo>
+
 #include <QCoreApplication>
 #include <QHash>
 #include <QJsonArray>
@@ -40,7 +43,45 @@ int MeetingNotes::actionItemCount() const { return data["action_items"].toArray(
 
 MeetingNotes loadNotes(const QString &path)
 {
-    return {readJsonFile(path)};
+    MeetingNotes n{readJsonFile(path)};
+    // Moments marked while recording live next to the notes (marks.json);
+    // each gets what was said just before it, from the transcript.
+    const QDir dir = QFileInfo(path).dir();
+    const QJsonArray marks = readJsonFile(dir.filePath("marks.json"))["marks"].toArray();
+    if (!n.isEmpty() && !marks.isEmpty()) {
+        Transcript t;
+        t.load(dir.filePath("transcript.json"));
+        n.data["marks"] = quoteMarks(marks, t);
+    }
+    return n;
+}
+
+QJsonArray quoteMarks(const QJsonArray &marks, const Transcript &transcript)
+{
+    QJsonArray out;
+    for (const auto v : marks) {
+        QJsonObject m = v.toObject();
+        const double at = m["t"].toDouble();
+        // You press it right after hearing something: the last line or two
+        // said up to then (started at most 25 s before).
+        QVector<const TranscriptSegment *> near;
+        for (const auto &s : transcript.segments)
+            if (s.start <= at + 2 && s.end >= at - 25)
+                near << &s;
+        if (near.size() > 2)
+            near = near.mid(near.size() - 2);
+        QStringList said;
+        for (const auto *s : near)
+            said << s->text.trimmed();
+        const double from = near.isEmpty() ? at : near.first()->start;
+        QString quote = said.join(' ').simplified();
+        if (quote.size() > 240)
+            quote = "…" + quote.right(239).section(' ', 1);
+        m["quote"] = quote;
+        m["start"] = from;
+        out << m;
+    }
+    return out;
 }
 
 QString timeLink(double seconds) { return QString("afterline:t=%1").arg(seconds, 0, 'f', 2); }
@@ -281,6 +322,32 @@ QString detailedNotesMarkdown(const MeetingNotes &notes, bool links)
     return md;
 }
 
+// "You marked": the moments marked while recording, first after the gist,
+// each with your note and what was said.
+static QString marksSection(const QJsonObject &d, bool links)
+{
+    const QJsonArray marks = d["marks"].toArray();
+    if (marks.isEmpty())
+        return {};
+    QString md = "## " + tr("You marked") + "\n\n";
+    for (const auto v : marks) {
+        const QJsonObject m = v.toObject();
+        const QString note = m["note"].toString().trimmed();
+        const QString quote = m["quote"].toString();
+        QStringList parts;
+        if (!note.isEmpty())
+            parts << "**" + escape(note) + "**";
+        if (!quote.isEmpty())
+            parts << "“" + escape(quote) + "”";
+        if (parts.isEmpty())
+            parts << tr("A moment you marked");
+        const double t = m["start"].toDouble(m["t"].toDouble());
+        md += "- " + parts.join(" — ") +
+              (links ? QString(" [%1](%2)").arg(formatTime(t), timeLink(t)) : QString(" (%1)").arg(formatTime(t))) + "\n";
+    }
+    return md + "\n";
+}
+
 QString briefNotesToMarkdown(const MeetingNotes &notes, bool links, const QSet<QString> &done, int *hidden)
 {
     const QJsonObject &d = notes.data;
@@ -312,6 +379,7 @@ QString briefNotesToMarkdown(const MeetingNotes &notes, bool links, const QSet<Q
     const QString gist = withoutIds(d["gist"].toString(d["summary"].toString()));
     if (!gist.isEmpty())
         md += (type.isEmpty() || themes.isEmpty() ? QString() : "**" + type + "** · ") + escape(gist) + "\n\n";
+    md += marksSection(d, links);
     if (!themes.isEmpty())
         section(tr("Essentials"), d["essentials"].toArray(), 5, plain);
     section(tr("Decisions"), d["decisions"].toArray(), 4, plain);
@@ -353,6 +421,7 @@ QString notesToMarkdown(const MeetingNotes &notes, bool links, const QSet<QStrin
         // Notes from before the synthesis pass.
         md += "## " + tr("Summary") + "\n\n";
         md += d["summary"].toString().isEmpty() ? "_" + tr("No summary.") + "_\n\n" : escape(d["summary"].toString()) + "\n\n";
+        md += marksSection(d, links);
         const QJsonArray points = d["key_points"].toArray();
         if (!points.isEmpty()) {
             md += "## " + tr("Key points") + "\n\n";
@@ -369,6 +438,7 @@ QString notesToMarkdown(const MeetingNotes &notes, bool links, const QSet<QStrin
     const QString gist = withoutIds(d["gist"].toString(d["summary"].toString()));
     if (!gist.isEmpty())
         md += (type.isEmpty() ? QString() : "**" + type + "** · ") + escape(gist) + "\n\n";
+    md += marksSection(d, links);
     const QJsonArray essentials = d["essentials"].toArray();
     if (!essentials.isEmpty()) {
         md += "## " + tr("Essentials") + "\n\n";

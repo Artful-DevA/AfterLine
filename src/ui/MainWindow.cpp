@@ -400,6 +400,7 @@ void MainWindow::setupShortcuts()
     });
     add(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P), [this] { m_record->togglePause(); });
     add(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_M), [this] { m_record->toggleMicrophone(); });
+    add(QKeySequence(Qt::CTRL | Qt::Key_M), [this] { m_record->markMoment(); });
     add(QKeySequence(Qt::CTRL | Qt::Key_F), [this] {
         if (m_pages->currentWidget() == m_meeting)
             m_meeting->findInTranscript();
