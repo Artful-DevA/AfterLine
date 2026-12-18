@@ -62,6 +62,10 @@ for dir in "$app"/Contents/MacOS/engines/*/; do
   done
 done
 
+# macdeployqt points Qt's own libraries at @executable_path/../Frameworks,
+# which for an engine (Contents/MacOS/engines/<name>/) is engines/Frameworks.
+ln -s ../../Frameworks "$app/Contents/MacOS/engines/Frameworks"
+
 # Ad-hoc signature: required on Apple silicon. Not notarised, so macOS asks
 # the first time it is opened (see the website's Mac instructions).
 find "$app" -type f -print0 | while IFS= read -r -d '' f; do
