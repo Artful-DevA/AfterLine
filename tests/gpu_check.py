@@ -231,7 +231,10 @@ def main():
     base = words(cpu.output)
     if base:
         r = similar(base, words(gpu.output))
-        check("card and processor agree", r >= 0.9, f"{r:.0%} of words the same")
+        if not check("card and processor agree", r >= 0.9, f"{r:.0%} of words the same"):
+            say("    processor: " + " ".join(base)[:300])
+            say("    card:      " + (" ".join(words(gpu.output))[:300] or "(nothing)"))
+            say("    " + gpu.tail().replace("\n", "\n    "))
     # Only meaningful when the card was really used.
     for stage in ("load", "run") if gpu.device and not args.expect_cpu else ():
         f = transcribe(eng, models, clip, os.path.join(tmp, f"t-fail-{stage}.json"), "gpu", {"AFTERLINE_GPU_FAIL": stage})
@@ -270,8 +273,10 @@ def main():
         model_mb = os.path.getsize(models[1]) // (1024 * 1024)
         part = summarize(eng, models, cu, os.path.join(tmp, "s-part.json"), "gpu",
                          {"AFTERLINE_GPU_FREE_MB": str(600 + model_mb * 6 // 10)})
-        check("small card: part of the model on the card", valid(part) and " of " in layers_line(part),
-              layers_line(part) or part.tail())
+        if not check("small card: part of the model on the card", valid(part) and " of " in layers_line(part),
+                     layers_line(part)):
+            say(f"    exit code {part.code}, output: {json.dumps(part.output)[:300]}")
+            say("    " + part.tail().replace("\n", "\n    "))
         tiny = summarize(eng, models, cu, os.path.join(tmp, "s-tiny.json"), "gpu", {"AFTERLINE_GPU_FREE_MB": "700"})
         check("card almost full: the processor does it", valid(tiny) and tiny.device == "",
               layers_line(tiny) or tiny.tail())
