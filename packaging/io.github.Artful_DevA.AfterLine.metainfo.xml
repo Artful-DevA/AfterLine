@@ -66,6 +66,17 @@
     <id>io.github.AfterLine</id>
   </replaces>
   <releases>
+    <release version="0.2.7" date="2026-12-18">
+      <description>
+        <p>Now also for Windows and Mac. Less on every screen: settings fit
+        in about two screens, with the rarely used options under Advanced.
+        Shorter notes first, with the full notes one click away. Names and
+        words you set are spelled right in transcripts and notes. Your
+        speakers' sound no longer shows up as your words in the live
+        transcript. Smarter filler words ("uh-huh" is a yes) and recording
+        also stops after a long silence. Dark mode text is always readable.</p>
+      </description>
+    </release>
     <release version="0.2.6" date="2026-12-14">
       <description>
         <p>Import recordings from your phone or anywhere else (MP3, M4A, MP4 and

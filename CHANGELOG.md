@@ -6,6 +6,8 @@ All notable changes to AfterLine are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-18
+
 ### Added
 - Windows and Mac versions. Each release now has a Windows installer (Windows 10 2004 or newer, and 11) and a Mac DMG (Apple chip, macOS 15 or newer) next to the Linux packages. Both are new: please report anything that doesn't work.
 - Website: Linux, Windows and Mac download tabs (your system is picked for you), with step-by-step help for opening the app the first time, and a beta sign-up section.

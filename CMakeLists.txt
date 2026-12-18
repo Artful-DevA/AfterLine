@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(AfterLine VERSION 0.2.6 LANGUAGES C CXX)
+project(AfterLine VERSION 0.2.7 LANGUAGES C CXX)
 if(APPLE)
   # The Mac audio code uses Core Audio taps (macOS 14.2+) from Objective-C++.
   enable_language(OBJCXX)
