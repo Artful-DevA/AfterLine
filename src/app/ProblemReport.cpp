@@ -18,6 +18,10 @@
 #ifdef __APPLE__
 #include <sys/sysctl.h>
 #endif
+#ifdef _WIN32
+#include <QSettings>
+#include <windows.h>
+#endif
 
 namespace afterline::report {
 
@@ -67,6 +71,15 @@ QString cpuName()
     if (sysctlbyname("machdep.cpu.brand_string", brand, &size, nullptr, 0) == 0)
         return QString::fromUtf8(brand);
 #endif
+#ifdef _WIN32
+    const QString name = QSettings(R"(HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0)",
+                                   QSettings::NativeFormat)
+                             .value("ProcessorNameString")
+                             .toString()
+                             .trimmed();
+    if (!name.isEmpty())
+        return name;
+#endif
     QFile f("/proc/cpuinfo");
     if (f.open(QIODevice::ReadOnly))
         for (const QByteArray &line : f.readAll().split('\n'))
@@ -82,6 +95,12 @@ QString memory()
     size_t msize = sizeof bytes;
     if (sysctlbyname("hw.memsize", &bytes, &msize, nullptr, 0) == 0)
         return QString("%1 GB").arg(double(bytes) / 1024 / 1024 / 1024, 0, 'f', 1);
+#endif
+#ifdef _WIN32
+    MEMORYSTATUSEX status{};
+    status.dwLength = sizeof status;
+    if (GlobalMemoryStatusEx(&status))
+        return QString("%1 GB").arg(double(status.ullTotalPhys) / 1024 / 1024 / 1024, 0, 'f', 1);
 #endif
     QFile f("/proc/meminfo");
     if (f.open(QIODevice::ReadOnly)) {

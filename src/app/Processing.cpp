@@ -498,6 +498,7 @@ void Processing::startNext()
     // Engine diagnostics go to a log the user can attach to a bug report.
     proc->setStandardErrorFile(logsDir() + "/engines.log", QIODevice::Append);
     m_lastActivity.start();
+    m_jobTime.start();
     connect(proc, &QProcess::readyReadStandardOutput, this, [this, proc] {
         m_lastActivity.start();
         m_buffer += proc->readAllStandardOutput();
@@ -576,6 +577,19 @@ void Processing::onExit(int code, QProcess::ExitStatus status)
     proc->deleteLater();
     const Job job = m_current;
     const bool ok = status == QProcess::NormalExit && code == 0 && QFileInfo::exists(job.output);
+    {
+        // How long it took, next to the engine's own lines (which say what it
+        // ran on): problem reports carry this log.
+        static const char *kinds[] = {"transcript", "notes", "question", "filing"};
+        const MeetingInfo m = m_store.get(job.meetingId);
+        QFile log(logsDir() + "/engines.log");
+        if (log.open(QIODevice::Append))
+            log.write(QString("== %1 %2 in %3 s%4\n")
+                          .arg(kinds[int(job.kind) % 4], ok ? "done" : "stopped")
+                          .arg(m_jobTime.elapsed() / 1000)
+                          .arg(m.duration > 0 ? QString(" (meeting: %1 min)").arg(int(m.duration / 60)) : QString())
+                          .toUtf8());
+    }
     const QString requeueAfter = std::exchange(m_requeueAfter, QString());
     if (!ok && !requeueAfter.isEmpty() && !m_cancelled) {
         // Stopped to let another meeting go first: back in line after it.
@@ -769,6 +783,7 @@ void Processing::startAsk()
             onAskExit(-1, QProcess::CrashExit);
         }
     });
+    m_askTime.start();
     proc->start(enginePath("summarizer"), m_askJob.args + QStringList{"--stdin-control"});
 }
 
@@ -781,6 +796,14 @@ void Processing::onAskExit(int code, QProcess::ExitStatus status)
     proc->deleteLater();
     const Job job = m_askJob;
     const bool ok = !m_askCancelled && status == QProcess::NormalExit && code == 0 && QFileInfo::exists(job.output);
+    {
+        QFile log(logsDir() + "/engines.log");
+        if (log.open(QIODevice::Append))
+            log.write(QString("== %1 %2 in %3 s\n")
+                          .arg(job.args.contains("--catchup") ? "catch-up" : "question", ok ? "done" : "stopped")
+                          .arg(m_askTime.elapsed() / 1000)
+                          .toUtf8());
+    }
     if (!ok && !m_askCancelled && retryOnProcessor(job, status, m_askQueue)) {
         startAsk();
         return;

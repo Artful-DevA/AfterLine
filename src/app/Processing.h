@@ -146,6 +146,7 @@ private:
     // stuck job cannot hold up every meeting behind it.
     QTimer *m_watchdog = nullptr;
     QElapsedTimer m_lastActivity;
+    QElapsedTimer m_jobTime, m_askTime;  // for the log: how long each job took
     static constexpr qint64 kStallMs = 10 * 60 * 1000;
     QByteArray m_buffer;
     QString m_error;
