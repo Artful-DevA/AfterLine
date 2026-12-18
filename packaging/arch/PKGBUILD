@@ -8,7 +8,7 @@ url="https://github.com/Artful-DevA/AfterLine"
 license=('PolyForm-Noncommercial-1.0.0')
 depends=('qt6-base' 'qt6-svg' 'pipewire' 'opus' 'libogg' 'sqlite' 'gcc-libs' 'glibc' 'hicolor-icon-theme'
          'vulkan-icd-loader')
-makedepends=('cmake' 'git' 'vulkan-headers' 'shaderc')
+makedepends=('cmake' 'git' 'vulkan-headers' 'spirv-headers' 'shaderc')
 options=('!debug')
 checkdepends=('wireplumber')
 optdepends=('wireplumber: PipeWire session manager (needed for audio devices)'

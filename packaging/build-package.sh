@@ -29,7 +29,7 @@ if command -v apt-get >/dev/null 2>&1; then
 elif command -v dnf >/dev/null 2>&1; then
     dnf install -y -q gcc-c++ cmake pkgconf git qt6-qtbase-devel qt6-qtsvg-devel pipewire-devel opus-devel \
         libogg-devel sqlite-devel rpm-build pipewire pipewire-utils wireplumber dbus-daemon \
-        vulkan-headers vulkan-loader-devel glslc
+        vulkan-headers vulkan-loader-devel glslc spirv-headers-devel
     GEN=RPM
 else
     echo "Unsupported distribution: $ID" >&2

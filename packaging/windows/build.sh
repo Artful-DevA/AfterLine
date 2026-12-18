@@ -4,7 +4,7 @@
 #   dist/AfterLine/bin/afterline.exe (+ Qt and runtime DLLs)
 #   dist/AfterLine/lib/afterline/{transcriber,summarizer}/ (engines + DLLs)
 # Packages: mingw-w64-ucrt-x86_64-{toolchain,cmake,ninja,pkgconf,qt6-base,
-#   qt6-svg,qt6-tools,opus,libogg,sqlite3,vulkan-headers,vulkan-loader,shaderc}
+#   qt6-svg,qt6-tools,opus,libogg,sqlite3,vulkan-headers,vulkan-loader,shaderc,spirv-headers}
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 root=$PWD
