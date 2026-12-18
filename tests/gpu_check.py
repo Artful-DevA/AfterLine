@@ -133,7 +133,7 @@ class Run:
         return self.devices[-1] if self.devices else ""
 
     def tail(self):
-        return "\n".join(self.stderr.strip().splitlines()[-6:])
+        return "\n".join(self.stderr.strip().splitlines()[-15:])
 
 
 def run(exe, args, env_extra=None, output=None, timeout=None):
@@ -232,7 +232,8 @@ def main():
     if base:
         r = similar(base, words(gpu.output))
         check("card and processor agree", r >= 0.9, f"{r:.0%} of words the same")
-    for stage in ("load", "run") if not args.expect_cpu else ():
+    # Only meaningful when the card was really used.
+    for stage in ("load", "run") if gpu.device and not args.expect_cpu else ():
         f = transcribe(eng, models, clip, os.path.join(tmp, f"t-fail-{stage}.json"), "gpu", {"AFTERLINE_GPU_FAIL": stage})
         r = similar(base, words(f.output)) if f.output else 0
         what = "loading" if stage == "load" else "working"
