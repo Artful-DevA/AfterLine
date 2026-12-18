@@ -65,6 +65,14 @@ public:
         m_cp.n_threads_batch = threads;
         m_cp.no_perf = true;
         if (gpu) {
+            // On the card, the model's working memory (the KV cache) at 8
+            // bits instead of 16: half the memory for no noticeable change in
+            // the notes, so the whole model fits on 4 GB cards. Needs flash
+            // attention; open() falls back to 16 bits. Not on the processor:
+            // there it reads the transcript about 3 times slower (measured).
+            m_cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
+            m_cp.type_k = GGML_TYPE_Q8_0;
+            m_cp.type_v = GGML_TYPE_Q8_0;
             const Gpu card = pickGpu();
 #ifdef __APPLE__
             // Apple silicon shares its memory with the graphics: the whole
@@ -165,6 +173,8 @@ public:
             return {};
         }
         llama_memory_clear(llama_get_memory(m_ctx), true);
+        QElapsedTimer reading;
+        reading.start();
         const int batch = int(llama_n_batch(m_ctx));
         for (int i = 0; i < n; i += batch) {
             if (g_abort)
@@ -194,10 +204,12 @@ public:
         llama_sampler_chain_add(chain, llama_sampler_init_temp(0.2f));
         llama_sampler_chain_add(chain, llama_sampler_init_dist(42));
 
+        const double readSeconds = reading.elapsed() / 1000.0;
         QByteArray out;
         bool complete = false;
         QElapsedTimer writing;
         writing.start();
+        int written = 0;
         bool outOfTime = false;
         for (int i = 0; i < maxTokens; ++i) {
             if (g_abort)
@@ -207,6 +219,7 @@ public:
                 break;
             }
             llama_token tok = llama_sampler_sample(chain, m_ctx, -1);
+            ++written;
             if (llama_vocab_is_eog(m_vocab, tok)) {
                 complete = true;
                 break;
@@ -229,6 +242,11 @@ public:
             }
         }
         llama_sampler_free(chain);
+        // Speed, for problem reports: reading is the transcript, writing the notes.
+        const double writeSeconds = writing.elapsed() / 1000.0;
+        std::fprintf(stderr, "summarizer: read %d tokens in %.1f s (%.0f/s), wrote %d in %.1f s (%.1f/s)\n", n,
+                     readSeconds, n / std::max(readSeconds, 0.001), written, writeSeconds,
+                     written / std::max(writeSeconds, 0.001));
         if (g_abort)
             return {};
         QJsonParseError pe;
@@ -252,6 +270,12 @@ private:
         }
         m_vocab = llama_model_get_vocab(m_model);
         m_ctx = llama_init_from_model(m_model, m_cp);
+        if (!m_ctx && m_cp.type_v != GGML_TYPE_F16) {
+            std::fputs("summarizer: no 8-bit working memory here; using 16 bits\n", stderr);
+            m_cp.type_k = m_cp.type_v = GGML_TYPE_F16;
+            m_cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
+            m_ctx = llama_init_from_model(m_model, m_cp);
+        }
         if (!m_ctx) {
             *error = "Not enough memory for the notes model. Close other applications or choose the "
                      "smaller notes model in Settings → AI models.";
@@ -265,6 +289,10 @@ private:
     bool openOnCpu(QString *error)
     {
         m_onGpu = false;
+        const llama_context_params defaults = llama_context_default_params();
+        m_cp.flash_attn_type = defaults.flash_attn_type;
+        m_cp.type_k = defaults.type_k;
+        m_cp.type_v = defaults.type_v;
         m_devices = {nullptr};  // no devices: the processor only
         llama_model_params mp = llama_model_default_params();
         mp.devices = m_devices.data();
