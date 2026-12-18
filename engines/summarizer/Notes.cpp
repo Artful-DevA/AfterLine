@@ -173,7 +173,7 @@ ids ::= "[" ws id ( "," ws id ){0,5} ws "]"
 id ::= [0-9] [0-9]{0,5}
 string ::= "\"" char* "\""
 char ::= [^"\\\x7F\x00-\x1F] | "\\" (["\\/bfnrt] | "u" [0-9a-fA-F]{4})
-ws ::= [ \t\n]{0,8}
+ws ::= " "?
 )";
 
 QString extractionGrammar()

@@ -172,11 +172,23 @@ public:
             *error = "A transcript section is too long for the notes model.";
             return {};
         }
-        llama_memory_clear(llama_get_memory(m_ctx), true);
+        // The start every request shares with the previous one (the
+        // instructions, for every part of a meeting) is already in the model's
+        // memory: only the rest is read. At least the last token is read
+        // again, for the first word of the answer.
+        int keep = 0;
+        while (keep < int(m_cached.size()) && keep < n - 1 && m_cached[size_t(keep)] == tokens[size_t(keep)])
+            ++keep;
+        llama_memory_t memory = llama_get_memory(m_ctx);
+        if (keep == 0 || !llama_memory_seq_rm(memory, 0, keep, -1)) {
+            llama_memory_clear(memory, true);
+            keep = 0;
+        }
+        m_cached.clear();  // until this request has been read
         QElapsedTimer reading;
         reading.start();
         const int batch = int(llama_n_batch(m_ctx));
-        for (int i = 0; i < n; i += batch) {
+        for (int i = keep; i < n; i += batch) {
             if (g_abort)
                 return {};
             const int k = std::min(batch, n - i);
@@ -189,6 +201,7 @@ public:
             // Reading the transcript is most of the work; count it as 70%.
             onProgress(0.7 * double(i + k) / n);
         }
+        m_cached = tokens;
 
         const QByteArray g = grammar.toUtf8();
         llama_sampler *chain = llama_sampler_chain_init(llama_sampler_chain_default_params());
@@ -244,8 +257,9 @@ public:
         llama_sampler_free(chain);
         // Speed, for problem reports: reading is the transcript, writing the notes.
         const double writeSeconds = writing.elapsed() / 1000.0;
-        std::fprintf(stderr, "summarizer: read %d tokens in %.1f s (%.0f/s), wrote %d in %.1f s (%.1f/s)\n", n,
-                     readSeconds, n / std::max(readSeconds, 0.001), written, writeSeconds,
+        std::fprintf(stderr,
+                     "summarizer: read %d tokens (%d remembered) in %.1f s (%.0f/s), wrote %d in %.1f s (%.1f/s)\n",
+                     n - keep, keep, readSeconds, (n - keep) / std::max(readSeconds, 0.001), written, writeSeconds,
                      written / std::max(writeSeconds, 0.001));
         if (g_abort)
             return {};
@@ -306,6 +320,7 @@ private:
 
     void close()
     {
+        m_cached.clear();
         if (m_ctx)
             llama_free(m_ctx);
         if (m_model)
@@ -344,7 +359,9 @@ private:
     // the desktop, the browser and the call. 0: use the processor.
     int layersThatFit(const Gpu &card)
     {
-        constexpr size_t kMargin = 600ull * 1024 * 1024;
+        // The free memory is measured after the desktop, the browser and the
+        // call app took theirs; this is room for them to grow.
+        constexpr size_t kMargin = 400ull * 1024 * 1024;
         if (card.freeBytes <= kMargin)
             return 0;
         const size_t room = card.freeBytes - kMargin;
@@ -378,6 +395,7 @@ private:
     llama_context *m_ctx = nullptr;
     const llama_vocab *m_vocab = nullptr;
     QByteArray m_template;
+    std::vector<llama_token> m_cached;  // the last request's tokens, in the model's memory
 };
 
 void usage()

@@ -285,12 +285,12 @@ def main():
         # Pretend the card has less free memory: partly on the card, then not at all.
         model_mb = os.path.getsize(models[1]) // (1024 * 1024)
         part = summarize(eng, models, cu, os.path.join(tmp, "s-part.json"), "gpu",
-                         {"AFTERLINE_GPU_FREE_MB": str(600 + model_mb * 6 // 10)})
+                         {"AFTERLINE_GPU_FREE_MB": str(400 + model_mb * 6 // 10)})
         if not check("small card: part of the model on the card", valid(part) and on_topic(part) and " of " in layers_line(part),
                      layers_line(part)):
             say(f"    exit code {part.code}, output: {json.dumps(part.output)[:300]}")
             say("    " + part.tail().replace("\n", "\n    "))
-        tiny = summarize(eng, models, cu, os.path.join(tmp, "s-tiny.json"), "gpu", {"AFTERLINE_GPU_FREE_MB": "700"})
+        tiny = summarize(eng, models, cu, os.path.join(tmp, "s-tiny.json"), "gpu", {"AFTERLINE_GPU_FREE_MB": "500"})
         check("card almost full: the processor does it", valid(tiny) and tiny.device == "",
               layers_line(tiny) or tiny.tail())
     if not args.expect_cpu and s_gpu.device:
