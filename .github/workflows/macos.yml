@@ -2,8 +2,9 @@ name: macOS
 
 # Builds AfterLine for macOS (Apple silicon, the macOS version of the build machine and later) with Homebrew's Qt,
 # runs the tests, checks that the app and engines start, and makes the DMG.
-# Publishing it with releases comes once the Mac version has been tried on
-# real machines.
+# Run it by hand with "test_release" to put the DMG on a GitHub pre-release
+# (tag mac-test-<run number>) for testers. Pre-releases are never "latest",
+# so the app's update check and the normal releases ignore them.
 on:
   push:
     branches: [main]
@@ -17,13 +18,18 @@ on:
       - 'packaging/macos/**'
       - '.github/workflows/macos.yml'
   workflow_dispatch:
+    inputs:
+      test_release:
+        description: Put the DMG on a GitHub pre-release for testers
+        type: boolean
+        default: false
 
 concurrency:
   group: macos-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write  # only used by the test release step
 
 jobs:
   macos:
@@ -46,3 +52,23 @@ jobs:
         with:
           name: macos-dmg
           path: dist/AfterLine-*-mac.dmg
+      - name: Test release
+        if: github.event_name == 'workflow_dispatch' && inputs.test_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="mac-test-${{ github.run_number }}"
+          cat > notes.md <<'NOTES'
+          **Test build for Mac. Not a normal release.**
+
+          For Macs with an Apple chip (M1 or newer) on macOS 15 Sequoia or newer.
+          Download the .dmg below. Apple will warn that it can't check the app;
+          the steps to open it anyway are in "How to open AfterLine.txt" inside the DMG.
+
+          This build has not been tried on a real Mac yet. Please report what works
+          and what doesn't.
+          NOTES
+          gh release create "$tag" dist/AfterLine-*-mac.dmg \
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            --prerelease --title "AfterLine for Mac (test build ${{ github.run_number }})" \
+            --notes-file notes.md
