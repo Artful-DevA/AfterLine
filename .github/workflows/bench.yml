@@ -1,0 +1,65 @@
+# Temporary measurement (work branch only): does the engine build AfterLine
+# ships (one CPU library per processor family, picked at startup) write
+# notes slower than a build tuned for the machine it runs on?
+name: Engine build benchmark
+
+on:
+  push:
+    branches: [claude/charming-feynman-o8dkdv]
+    paths: ['.github/workflows/bench.yml']
+
+env:
+  LLAMA_TAG: b12248
+  MODEL_URL: https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf
+  # Builds as AfterLine's engines do (cmake/EngineCommon.cmake), without graphics.
+  COMMON: -DCMAKE_BUILD_TYPE=Release -DGGML_OPENMP=OFF -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=ON
+  SHIPPED: -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON
+  NATIVE: -DGGML_NATIVE=ON
+
+jobs:
+  bench:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    defaults:
+      run:
+        shell: ${{ matrix.os == 'windows-2022' && 'msys2 {0}' || 'bash' }}
+    steps:
+      - if: matrix.os == 'windows-2022'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja git
+      - if: matrix.os == 'ubuntu-24.04'
+        run: sudo apt-get update -q && sudo apt-get install -yq ninja-build
+      - name: Processor
+        run: |
+          if command -v lscpu >/dev/null; then lscpu | grep -E 'Model name|^CPU\(s\)|Flags' | cut -c1-400; else grep -m1 'model name' /proc/cpuinfo; nproc; fi
+      - name: Build both ways
+        run: |
+          git clone -q --depth 1 --branch "$LLAMA_TAG" https://github.com/ggml-org/llama.cpp.git src
+          git -C src rev-parse HEAD
+          cmake -S src -B shipped -G Ninja $COMMON $SHIPPED > /dev/null
+          cmake --build shipped --target llama-bench $(cmake --build shipped --target help | grep -oE '^ggml-cpu-[a-z0-9_]+' | sort -u)
+          cmake -S src -B native -G Ninja $COMMON $NATIVE > /dev/null
+          cmake --build native --target llama-bench
+      - uses: actions/cache@v4
+        with:
+          path: model.gguf
+          key: bench-qwen3-4b-q4km
+      - name: Model
+        run: test -f model.gguf || curl -sSLf -o model.gguf "$MODEL_URL"
+      - name: Measure (alternating, 6,000 tokens of transcript before writing)
+        run: |
+          export PATH="$PWD/shipped/bin:$PATH"
+          for round in 1 2; do
+            for b in shipped native; do
+              echo "== round $round: $b"
+              (cd $b/bin && ./llama-bench -m ../../model.gguf -p 0 -n 128 -d 6000 -t 4 -ngl 0 -r 3 -o md -v 2> ../../$b.err) || true
+              grep -m1 -E 'load_backend: loaded CPU' $b.err || true
+            done
+          done
