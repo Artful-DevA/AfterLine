@@ -265,13 +265,14 @@ public:
             return {};
         QJsonParseError pe;
         QJsonDocument doc = QJsonDocument::fromJson(out, &pe);
-        if (!complete && !outOfTime && !g_abort && written >= maxTokens) {
-            // Cut off by the length limit: keep the items it finished rather
-            // than losing the whole part.
+        if (!complete && !m_decodeFailed && (outOfTime || written >= maxTokens)) {
+            // Cut off by the length or time limit: keep the items it finished
+            // rather than losing the whole answer. (Facts the organising step
+            // did not reach are still listed under "Also discussed".)
             doc = QJsonDocument::fromJson(notes::closeTruncatedJson(out), &pe);
             if (doc.isObject()) {
-                std::fprintf(stderr, "summarizer: the answer reached %d tokens; keeping the finished items\n",
-                             maxTokens);
+                std::fprintf(stderr, "summarizer: the answer reached its %s limit; keeping the finished items\n",
+                             outOfTime ? "time" : "length");
                 complete = true;
             }
         }
