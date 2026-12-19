@@ -82,6 +82,11 @@ void attachTimes(QJsonObject &notes, const std::vector<Line> &all);
 
 QJsonObject validateAnswer(const QJsonObject &raw, int passageCount);
 
+// An answer the model did not finish (it reached its length limit): the
+// items it did finish, with the open lists and objects closed, so a long
+// part of a meeting keeps its notes. Empty when nothing was finished.
+QByteArray closeTruncatedJson(const QByteArray &partial);
+
 // Catch me up: during a recording, what is going on in the last few minutes
 // of the live transcript. `lines` = [{start, source: microphone|computer, text}].
 QString catchUpSystemPrompt();

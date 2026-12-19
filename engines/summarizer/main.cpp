@@ -264,7 +264,17 @@ public:
         if (g_abort)
             return {};
         QJsonParseError pe;
-        const QJsonDocument doc = QJsonDocument::fromJson(out, &pe);
+        QJsonDocument doc = QJsonDocument::fromJson(out, &pe);
+        if (!complete && !outOfTime && !g_abort && written >= maxTokens) {
+            // Cut off by the length limit: keep the items it finished rather
+            // than losing the whole part.
+            doc = QJsonDocument::fromJson(notes::closeTruncatedJson(out), &pe);
+            if (doc.isObject()) {
+                std::fprintf(stderr, "summarizer: the answer reached %d tokens; keeping the finished items\n",
+                             maxTokens);
+                complete = true;
+            }
+        }
         if (!complete || !doc.isObject()) {
             *error = outOfTime ? QStringLiteral("The notes model ran out of time.")
                                : QStringLiteral("The notes model gave an incomplete answer.");

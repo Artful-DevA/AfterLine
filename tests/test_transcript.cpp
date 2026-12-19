@@ -591,6 +591,21 @@ private Q_SLOTS:
         QVERIFY(!unsupported["found"].toBool());
     }
 
+    void closesTruncatedAnswers()
+    {
+        // Cut off in the middle of the second decision: the first stays.
+        const QByteArray cut = "{\"summary\": \"Plans.\", \"key_points\": [{\"text\": \"A [b] \\\"c\\\"\", \"sources\": [1]}], "
+                               "\"decisions\": [{\"text\": \"Ship\", \"sources\": [2]}, {\"text\": \"Hir";
+        const QJsonObject o = QJsonDocument::fromJson(notes::closeTruncatedJson(cut)).object();
+        QCOMPARE(o["summary"].toString(), QString("Plans."));
+        QCOMPARE(o["key_points"].toArray().size(), 1);
+        QCOMPARE(o["key_points"].toArray()[0].toObject()["text"].toString(), QString("A [b] \"c\""));
+        QCOMPARE(o["decisions"].toArray().size(), 1);
+        QVERIFY(!o.contains("action_items"));
+        // Nothing finished yet: nothing to keep.
+        QVERIFY(notes::closeTruncatedJson("{\"summary\": \"Pla").isEmpty());
+    }
+
     void validatesCatchUp()
     {
         const QJsonArray points{

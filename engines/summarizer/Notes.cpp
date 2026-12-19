@@ -173,7 +173,7 @@ ids ::= "[" ws id ( "," ws id ){0,5} ws "]"
 id ::= [0-9] [0-9]{0,5}
 string ::= "\"" char* "\""
 char ::= [^"\\\x7F\x00-\x1F] | "\\" (["\\/bfnrt] | "u" [0-9a-fA-F]{4})
-ws ::= " "?
+ws ::= [ \t\n]{0,8}
 )";
 
 QString extractionGrammar()
@@ -890,6 +890,46 @@ QJsonObject validateAnswer(const QJsonObject &raw, int passageCount)
     if (!found && raw["found"].toBool())
         answer = QStringLiteral("I could not find support for an answer in your meetings.");
     return {{"found", found}, {"answer", answer}, {"sources", sources}};
+}
+
+QByteArray closeTruncatedJson(const QByteArray &partial)
+{
+    // The last place where an item of a list had just been finished, and
+    // what was open there.
+    QByteArray open, openAtCut;
+    int cut = -1;
+    bool inString = false, escaped = false;
+    for (int i = 0; i < partial.size(); ++i) {
+        const char c = partial[i];
+        if (inString) {
+            if (escaped)
+                escaped = false;
+            else if (c == '\\')
+                escaped = true;
+            else if (c == '"')
+                inString = false;
+            continue;
+        }
+        if (c == '"') {
+            inString = true;
+        } else if (c == '{' || c == '[') {
+            open.append(c);
+        } else if (c == '}' || c == ']') {
+            if (open.isEmpty())
+                return {};
+            open.chop(1);
+            if (!open.isEmpty() && open.back() == '[') {
+                cut = i + 1;
+                openAtCut = open;
+            }
+        }
+    }
+    if (cut < 0)
+        return {};
+    QByteArray out = partial.left(cut);
+    for (int i = int(openAtCut.size()) - 1; i >= 0; --i)
+        out.append(openAtCut[i] == '[' ? ']' : '}');
+    return out;
 }
 
 namespace {
