@@ -29,7 +29,10 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 
+#include <algorithm>
+#include <cmath>
 #include <functional>
+#include <numeric>
 #include <vector>
 
 using namespace engine;
@@ -203,16 +206,15 @@ public:
         }
         m_cached = tokens;
 
+        // Each word is picked from the 40 likeliest that fit the format, then
+        // repetition penalty, temperature and a seeded draw (see pick()).
         const QByteArray g = grammar.toUtf8();
-        llama_sampler *chain = llama_sampler_chain_init(llama_sampler_chain_default_params());
         llama_sampler *gs = llama_sampler_init_grammar(m_vocab, g.constData(), "root");
         if (!gs) {
-            llama_sampler_free(chain);
             *error = "Internal error: invalid output grammar.";
             return {};
         }
-        llama_sampler_chain_add(chain, gs);
-        llama_sampler_chain_add(chain, llama_sampler_init_top_k(40));
+        llama_sampler *chain = llama_sampler_chain_init(llama_sampler_chain_default_params());
         llama_sampler_chain_add(chain, llama_sampler_init_penalties(llama_vocab_n_tokens(m_vocab), 256, 1.1f, 0.0f, 0.0f));
         llama_sampler_chain_add(chain, llama_sampler_init_temp(0.2f));
         llama_sampler_chain_add(chain, llama_sampler_init_dist(42));
@@ -231,7 +233,7 @@ public:
                 outOfTime = true;
                 break;
             }
-            llama_token tok = llama_sampler_sample(chain, m_ctx, -1);
+            llama_token tok = pick(gs, chain);
             ++written;
             if (llama_vocab_is_eog(m_vocab, tok)) {
                 complete = true;
@@ -255,6 +257,7 @@ public:
             }
         }
         llama_sampler_free(chain);
+        llama_sampler_free(gs);
         // Speed, for problem reports: reading is the transcript, writing the notes.
         const double writeSeconds = writing.elapsed() / 1000.0;
         std::fprintf(stderr,
@@ -285,6 +288,46 @@ public:
     }
 
 private:
+    // The next word: the same choice as filtering the whole vocabulary by the
+    // grammar and keeping the 40 likeliest, but the grammar is only checked
+    // on the likeliest words until 40 fit (checking all 150,000 took a few
+    // percent of the writing time).
+    llama_token pick(llama_sampler *grammar, llama_sampler *rest)
+    {
+        constexpr size_t kTopK = 40;
+        const float *logits = llama_get_logits_ith(m_ctx, -1);
+        const int vocab = llama_vocab_n_tokens(m_vocab);
+        m_order.resize(size_t(vocab));
+        std::iota(m_order.begin(), m_order.end(), 0);
+        auto likelier = [logits](llama_token a, llama_token b) {
+            return logits[a] > logits[b] || (logits[a] == logits[b] && a < b);
+        };
+        m_top.clear();
+        std::vector<llama_token_data> block;
+        for (int from = 0, size = 256; from < vocab && m_top.size() < kTopK; from += size, size *= 4) {
+            const auto first = m_order.begin() + from;
+            const auto middle = m_order.begin() + std::min(vocab, from + size);
+            std::partial_sort(first, middle, m_order.end(), likelier);
+            block.clear();
+            for (auto it = first; it != middle; ++it)
+                block.push_back({*it, logits[*it], 0.0f});
+            llama_token_data_array a{block.data(), block.size(), -1, true};
+            llama_sampler_apply(grammar, &a);
+            for (const auto &d : block) {
+                if (d.logit != -INFINITY && m_top.size() < kTopK)
+                    m_top.push_back(d);
+            }
+        }
+        if (m_top.empty())  // nothing fits: end the answer (it is then incomplete)
+            return llama_vocab_eos(m_vocab);
+        llama_token_data_array a{m_top.data(), m_top.size(), -1, true};
+        llama_sampler_apply(rest, &a);
+        const llama_token tok = m_top[size_t(a.selected)].id;
+        llama_sampler_accept(grammar, tok);
+        llama_sampler_accept(rest, tok);
+        return tok;
+    }
+
     bool open(const llama_model_params &mp, QString *error)
     {
         m_model = llama_model_load_from_file(m_path.constData(), mp);
@@ -406,7 +449,9 @@ private:
     llama_context *m_ctx = nullptr;
     const llama_vocab *m_vocab = nullptr;
     QByteArray m_template;
-    std::vector<llama_token> m_cached;  // the last request's tokens, in the model's memory
+    std::vector<llama_token> m_cached;
+    std::vector<llama_token> m_order;
+    std::vector<llama_token_data> m_top;  // the last request's tokens, in the model's memory
 };
 
 void usage()
