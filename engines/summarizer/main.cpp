@@ -304,20 +304,34 @@ private:
         };
         m_top.clear();
         std::vector<llama_token_data> block;
-        for (int from = 0, size = 256; from < vocab && m_top.size() < kTopK; from += size, size *= 4) {
-            const auto first = m_order.begin() + from;
-            const auto middle = m_order.begin() + std::min(vocab, from + size);
-            std::partial_sort(first, middle, m_order.end(), likelier);
+        auto keepFitting = [&](auto first, auto last) {
             block.clear();
-            for (auto it = first; it != middle; ++it)
+            for (auto it = first; it != last; ++it)
                 block.push_back({*it, logits[*it], 0.0f});
-            llama_token_data_array a{block.data(), block.size(), -1, true};
+            llama_token_data_array a{block.data(), block.size(), -1, false};
             llama_sampler_apply(grammar, &a);
             for (const auto &d : block) {
-                if (d.logit != -INFINITY && m_top.size() < kTopK)
+                if (d.logit != -INFINITY)
                     m_top.push_back(d);
             }
+        };
+        // Usually plenty of the 256 likeliest words fit.
+        const auto likeliest = m_order.begin() + std::min(vocab, 256);
+        std::partial_sort(m_order.begin(), likeliest, m_order.end(), likelier);
+        keepFitting(m_order.begin(), likeliest);
+        if (m_top.size() < kTopK && likeliest != m_order.end()) {
+            // Few words fit here (a reference, a bracket): check all the
+            // others in one pass, then keep the likeliest of those.
+            const size_t sorted = m_top.size();
+            keepFitting(likeliest, m_order.end());
+            const auto from = m_top.begin() + std::ptrdiff_t(sorted);
+            const auto upTo = from + std::ptrdiff_t(std::min(kTopK - sorted, size_t(m_top.end() - from)));
+            std::partial_sort(from, upTo, m_top.end(), [&](const llama_token_data &x, const llama_token_data &y) {
+                return likelier(x.id, y.id);
+            });
         }
+        if (m_top.size() > kTopK)
+            m_top.resize(kTopK);
         if (m_top.empty())  // nothing fits: end the answer (it is then incomplete)
             return llama_vocab_eos(m_vocab);
         llama_token_data_array a{m_top.data(), m_top.size(), -1, true};
