@@ -438,12 +438,6 @@ SettingsView::SettingsView(AppContext ctx, QWidget *parent) : QWidget(parent), m
     });
     af->addRow(tr("Your filler words"), own);
     v->addLayout(af);
-#ifndef Q_OS_MACOS
-    explain(toggle(tr("Use the graphics card"), ctx.settings->useGpu(), &Settings::setUseGpu),
-            tr("Transcripts and notes are made much faster on the graphics card (NVIDIA, AMD or Intel, including "
-               "graphics built into the processor), with the same models and the same results. If the card "
-               "fails, the processor takes over. Turn this off if a game slows down while AfterLine works."));
-#endif
     auto *import = new QPushButton(icon("file"), tr("Import a model file…"));
     import->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     explain(import, tr("For computers without internet: download the model files on another computer (the links "

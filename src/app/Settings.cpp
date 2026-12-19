@@ -45,7 +45,9 @@ QString Settings::quality() const { return m_s.value("processing/quality", "bala
 void Settings::setQuality(const QString &q) { m_s.setValue("processing/quality", q); }
 int Settings::threads() const { return m_s.value("processing/threads", 0).toInt(); }
 void Settings::setThreads(int n) { m_s.setValue("processing/threads", n); }
-bool Settings::useGpu() const { return m_s.value("processing/gpu", true).toBool(); }
+// Off for now: the processor version comes first, and the card returns once
+// it has been measured on real computers (Macs use their graphics regardless).
+bool Settings::useGpu() const { return m_s.value("processing/gpu", false).toBool(); }
 void Settings::setUseGpu(bool on) { m_s.setValue("processing/gpu", on); }
 QString Settings::lastDevice() const { return m_s.value("processing/lastDevice").toString(); }
 void Settings::setLastDevice(const QString &name) { m_s.setValue("processing/lastDevice", name); }
