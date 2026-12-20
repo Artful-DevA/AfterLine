@@ -339,8 +339,17 @@ void appendSentences(whisper_context *ctx, double offset, double limit, const QS
             int looped = 0;
             const QString sentence = afterline::collapseRepetition(QString::fromUtf8(text).trimmed(), &looped);
             const double d0 = offset + t0 / 100.0, d1 = std::min(limit, offset + t1 / 100.0);
-            const bool invented = looped > 0 && (afterline::implausiblyFast(sentence, d1 - d0) ||
-                                                 looped > 2 * int(sentence.split(' ', Qt::SkipEmptyParts).size()));
+            // Text the recogniser placed well after the audio it was given
+            // ends, or squeezed in faster than anyone speaks, was not heard:
+            // it sometimes runs on past the end of a long window. (A short
+            // "Yeah" a little past the end is real and kept.)
+            const bool pastTheAudio = t0 >= 0 && d0 > limit + 1.5;
+            const bool invented = pastTheAudio || afterline::impossiblyFast(sentence, d1 - d0) ||
+                                  (looped > 0 && (afterline::implausiblyFast(sentence, d1 - d0) ||
+                                                  looped > 2 * int(sentence.split(' ', Qt::SkipEmptyParts).size())));
+            if (invented && !sentence.isEmpty())
+                std::fprintf(stderr, "transcriber: dropped %d words the recogniser invented at %.1f s\n",
+                             int(sentence.split(' ', Qt::SkipEmptyParts).size()), d0);
             if (!isNoise(sentence, nsp) && t0 >= 0 && !invented) {
                 const double s0 = d0;
                 const double s1 = std::min(limit, std::max(s0, offset + t1 / 100.0));
@@ -421,15 +430,23 @@ std::vector<std::pair<size_t, size_t>> speechWindows(whisper_vad_context *vad, c
 }
 
 // ---------------------------------------------------------------------------
-// Live mode: a preliminary transcript while the meeting is being recorded.
-// The tracks are files that keep growing; every moment of speech is
-// transcribed once it has ended (or once it has run on for ~25 s). The full,
-// careful transcript is still made after the recording stops.
+// Live mode: the transcript while the meeting is being recorded. The
+// tracks are files that keep growing; every moment of speech is transcribed
+// once it has ended (or once it has run on for ~25 s).
+//
+// With --output, the work done is saved as it goes, in the same form as an
+// interrupted transcription (OUTPUT.partial: the sentences, and how far each
+// track has been accounted for). After the recording stops, the ordinary
+// transcription resumes from there: it transcribes only what live did not
+// reach (the sentence still being spoken at Stop, or whatever was left when
+// the computer was busy), checks that every second of every track is
+// covered, and writes the transcript. A crash keeps the work already done.
 
 struct LiveTrack {
     Track track;
     double done = 0;  // seconds already transcribed (or known to be silent)
-    std::vector<Segment> recent;
+    std::vector<Segment> kept;    // final: older than the echo check looks back
+    std::vector<Segment> recent;  // the last minute: may still lose a line to the echo check
     std::vector<float> levels;  // 100 ms loudness, from the start: for the echo gate
 };
 
@@ -480,11 +497,58 @@ bool liveStripEcho(Segment &m, const std::vector<Segment> &computer)
     return removed;
 }
 
-int runLive(whisper_context *ctx, whisper_vad_context *vad, whisper_full_params params, std::vector<Track> tracks)
+// At most this much waiting audio is read per pass: when the computer is
+// busy and live falls behind, memory stays small and it catches up in steps.
+constexpr double kLiveMaxRead = 120;
+
+int runLive(whisper_context *ctx, whisper_vad_context *vad, whisper_full_params params, std::vector<Track> tracks,
+            const QString &partialPath, const QString &modelName)
 {
     std::vector<LiveTrack> live;
     for (const auto &t : tracks)
-        live.push_back({t, 0, {}, {}});
+        live.push_back({t, 0, {}, {}, {}});
+    // Live restarted during the same recording (switched off and on): carry
+    // on from the saved work instead of transcribing it again.
+    if (!partialPath.isEmpty()) {
+        QFile f(partialPath);
+        if (f.open(QIODevice::ReadOnly)) {
+            const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+            if (o["model"].toString() == modelName) {
+                const QJsonObject pos = o["position"].toObject();
+                for (auto &lt : live) {
+                    lt.done = std::max(0.0, pos[lt.track.source].toDouble());
+                    for (const auto v : o["segments"].toArray())
+                        if (v.toObject()["source"].toString() == lt.track.source)
+                            lt.kept.push_back(segmentFrom(v.toObject()));
+                }
+            }
+        }
+    }
+    QElapsedTimer sinceSave;
+    sinceSave.start();
+    bool unsaved = false;
+    auto savePartial = [&]() {
+        if (partialPath.isEmpty() || !unsaved)
+            return;
+        std::vector<Segment> all;
+        QJsonObject pos;
+        for (const auto &lt : live) {
+            all.insert(all.end(), lt.kept.begin(), lt.kept.end());
+            all.insert(all.end(), lt.recent.begin(), lt.recent.end());
+            pos[lt.track.source] = lt.done;
+        }
+        std::sort(all.begin(), all.end(), [](const Segment &a, const Segment &b) { return a.start < b.start; });
+        QJsonArray arr;
+        for (size_t i = 0; i < all.size(); ++i)
+            arr.append(segmentJson(all[i], int(i)));
+        QString error;
+        if (writeJsonFile(partialPath, {{"model", modelName}, {"live", true}, {"segments", arr}, {"position", pos}},
+                          &error))
+            unsaved = false;
+        else
+            std::fprintf(stderr, "live: could not save progress: %s\n", qPrintable(error));
+        sinceSave.restart();
+    };
     std::map<QString, int> votes;
     double lastRunSeconds = 0;  // how long the previous recognition took
     QElapsedTimer previewClock;
@@ -508,6 +572,9 @@ int runLive(whisper_context *ctx, whisper_vad_context *vad, whisper_full_params 
     };
     emitEvent({{"type", "ready"}});
     while (!g_abort) {
+        // Saved at most every 10 s, and when stopping.
+        if (unsaved && sinceSave.elapsed() > 10000)
+            savePartial();
         // Wait between passes; react to a stop request within 100 ms.
         for (int i = 0; i < 15 && !g_abort; ++i)
             QThread::msleep(100);
@@ -543,8 +610,9 @@ int runLive(whisper_context *ctx, whisper_vad_context *vad, whisper_full_params 
             const double available = info.seconds();
             if (available - lt.done < 2.0)
                 continue;
-            auto pcm = afterline::decodeOggOpus(lt.track.path.toStdString(), kRate, &err, lt.done,
-                                                available - lt.done);
+            const double span = std::min(available - lt.done, kLiveMaxRead);
+            const bool behind = available - lt.done > span + 0.01;  // more is waiting after this read
+            auto pcm = afterline::decodeOggOpus(lt.track.path.toStdString(), kRate, &err, lt.done, span);
             if (pcm.empty())
                 continue;
             // As for the full transcript: the microphone is muted (for
@@ -554,8 +622,10 @@ int runLive(whisper_context *ctx, whisper_vad_context *vad, whisper_full_params 
             const double bufferSeconds = double(pcm.size()) / kRate;
             if (rmsOf(pcm, 0, pcm.size()) < 2e-4) {
                 // Silence: nothing to transcribe, keep a little overlap.
-                if (bufferSeconds > 4)
+                if (bufferSeconds > 4) {
                     lt.done += bufferSeconds - 1.0;
+                    unsaved = true;
+                }
                 continue;
             }
             auto windows = speechWindows(vad, pcm);
@@ -580,6 +650,12 @@ int runLive(whisper_context *ctx, whisper_vad_context *vad, whisper_full_params 
                 // Speech that may still be going on waits, unless it is long.
                 const bool finished = wEnd < bufferSeconds - 0.8 || wLen >= 25.0 || !vad;
                 if (!finished) {
+                    if (behind) {
+                        // Cut off by the read limit, not by the speaker: the
+                        // next pass starts with this sentence.
+                        newDone = std::max(newDone, double(w.first) / kRate);
+                        break;
+                    }
                     // A preview of the sentence being spoken, when the
                     // computer keeps up comfortably.
                     const double backlog = bufferSeconds - wEnd + wLen;
@@ -657,15 +733,21 @@ int runLive(whisper_context *ctx, whisper_vad_context *vad, whisper_full_params 
                     emitEvent({{"type", "partial"}, {"source", lt.track.source}, {"text", QString()}});
                 newDone = wEnd;
             }
-            if (newDone > 0)
+            if (newDone > 0) {
                 lt.done += newDone;
-            else if (windows.empty() && bufferSeconds > 6)
+                unsaved = true;
+            } else if (windows.empty() && bufferSeconds > 6) {
                 lt.done += bufferSeconds - 1.5;  // no speech in this stretch
+                unsaved = true;
+            }
             // Keep only the last minute for the echo check.
-            while (!lt.recent.empty() && lt.recent.front().end < lt.done - 60)
+            while (!lt.recent.empty() && lt.recent.front().end < lt.done - 60) {
+                lt.kept.push_back(lt.recent.front());
                 lt.recent.erase(lt.recent.begin());
+            }
         }
     }
+    savePartial();
     return 0;
 }
 
@@ -728,6 +810,7 @@ int main(int argc, char **argv)
         ::prctl(PR_SET_PDEATHSIG, SIGTERM);
 #endif
         quality = "fast";
+        lowerPriority(true);
     }
     if (modelPath.isEmpty() || (output.isEmpty() && !live) || tracks.empty()) {
         usage();
@@ -761,19 +844,44 @@ int main(int argc, char **argv)
     const QString partialPath = output + ".partial";
     std::vector<Segment> segments;
     std::map<QString, double> resumeAt;
-    if (resume) {
+    std::map<QString, int> languageVotes;
+    bool fromLive = false;  // the saved work is the live transcript's
+    if (resume && !live) {
         QFile f(partialPath);
         if (f.open(QIODevice::ReadOnly)) {
             const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
-            if (o["model"].toString() == QFileInfo(modelPath).fileName()) {
-                for (const auto v : o["segments"].toArray())
-                    segments.push_back(segmentFrom(v.toObject()));
-                const QJsonObject pos = o["position"].toObject();
+            const QJsonObject pos = o["position"].toObject();
+            // Only work that fits this recording is kept: same model, and no
+            // track said to be done beyond its end. Anything else (a damaged
+            // file, another model) means starting over: slower, never wrong.
+            auto lengthOf = [&](const QString &source) {
+                for (const auto &t : tracks)
+                    if (t.source == source)
+                        return t.seconds;
+                return -1.0;
+            };
+            bool fits = !o.isEmpty() && o["model"].toString() == QFileInfo(modelPath).fileName();
+            for (auto it = pos.begin(); fits && it != pos.end(); ++it) {
+                const double at = it.value().toDouble(-1);
+                fits = at >= 0 && at <= lengthOf(it.key()) + 1.0;
+            }
+            if (fits) {
+                fromLive = o["live"].toBool();
+                for (const auto v : o["segments"].toArray()) {
+                    const Segment seg = segmentFrom(v.toObject());
+                    segments.push_back(seg);
+                    languageVotes[seg.language] += int(seg.text.size());
+                }
                 for (auto it = pos.begin(); it != pos.end(); ++it)
-                    resumeAt[it.key()] = it.value().toDouble();
+                    resumeAt[it.key()] = std::min(it.value().toDouble(), lengthOf(it.key()));
+                std::fprintf(stderr, "transcriber: resuming %s work (%zu sentences)\n",
+                             fromLive ? "the live transcript's" : "earlier", segments.size());
+            } else {
+                std::fputs("transcriber: the saved progress does not fit this recording; starting over\n", stderr);
             }
         }
     }
+    const std::map<QString, double> resumedFrom = resumeAt;
 
     whisper_log_set(quietLog, nullptr);
     ggml_backend_load_all_from_path(executableDir().toLocal8Bit().constData());
@@ -871,7 +979,8 @@ int main(int argc, char **argv)
         params.no_context = true;
         params.single_segment = false;
         params.greedy.best_of = 1;
-        const int rc = runLive(ctx, vad, params, tracks);
+        const int rc = runLive(ctx, vad, params, tracks, output.isEmpty() ? QString() : output + ".partial",
+                               QFileInfo(modelPath).fileName());
         whisper_free(ctx);
         if (vad)
             whisper_vad_free(vad);
@@ -901,18 +1010,21 @@ int main(int argc, char **argv)
             if (t.source == "microphone") mic = &t;
             if (t.source == "computer") comp = &t;
         }
+        // Only needed for microphone audio still to be transcribed.
+        if (mic && resumeAt.count(mic->source) && resumeAt[mic->source] >= mic->seconds - 0.05)
+            mic = nullptr;
         if (mic && comp) {
             progress(0, "Separating your voice from the call");
             micMask = echoMask(frameLevels(mic->path), frameLevels(comp->path));
         }
     }
 
-    std::map<QString, int> languageVotes;
     for (const auto &t : tracks) {
         if (t.seconds <= 0)
             continue;
-        const QString label = t.source == "microphone" ? "Transcribing your microphone"
-                                                       : "Transcribing meeting audio";
+        const QString label = fromLive ? "Finishing the transcript"
+                              : t.source == "microphone" ? "Transcribing your microphone"
+                                                         : "Transcribing meeting audio";
         double start = resumeAt.count(t.source) ? resumeAt[t.source] : 0;
         state.done += start;
         while (start < t.seconds - 0.05) {
@@ -973,6 +1085,25 @@ int main(int argc, char **argv)
     if (vad)
         whisper_vad_free(vad);
 
+    // Every second of every readable track must be accounted for (heard or
+    // known to be silent) before the transcript counts as complete.
+    QJsonArray coverage;
+    for (const auto &t : tracks) {
+        if (t.seconds <= 0)
+            continue;
+        const double reached = resumeAt.count(t.source) ? resumeAt[t.source] : 0;
+        if (reached < t.seconds - 0.05)
+            fail(QString("The transcript stopped short of the end of the %1 audio (%2 of %3 s). Transcribe the "
+                         "meeting again.")
+                     .arg(t.source)
+                     .arg(reached, 0, 'f', 1)
+                     .arg(t.seconds, 0, 'f', 1));
+        const double before = resumedFrom.count(t.source) ? resumedFrom.at(t.source) : 0;
+        coverage.append(QJsonObject{{"source", t.source},
+                                    {"seconds", std::round(t.seconds * 100) / 100},
+                                    {fromLive ? "live" : "resumed", std::round(before * 100) / 100}});
+    }
+
     std::sort(segments.begin(), segments.end(), [](const Segment &a, const Segment &b) {
         return a.start < b.start || (a.start == b.start && a.source < b.source);
     });
@@ -1008,6 +1139,7 @@ int main(int argc, char **argv)
                     {"created", QDateTime::currentDateTimeUtc().toString(Qt::ISODate)},
                     {"tracks", trackArr},
                     {"echoRemoved", echoes},
+                    {"coverage", coverage},
                     {"warnings", QJsonArray::fromStringList(warnings)},
                     {"segments", arr}};
     QString error;

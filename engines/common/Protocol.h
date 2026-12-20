@@ -21,8 +21,10 @@ extern std::atomic<bool> g_abort;
 
 void installSignalHandlers();
 // Lowers CPU and I/O priority so a call running at the same time keeps
-// priority over transcription.
-void lowerPriority();
+// priority over transcription. `idle`: the lowest there is, so the engine
+// only uses what nothing else wants (the live transcript during a meeting:
+// when the computer is busy it falls behind and catches up later).
+void lowerPriority(bool idle = false);
 void emitEvent(const QJsonObject &event);
 void progress(double fraction, const QString &stage);
 void fail(const QString &message);  // emits an error event and exits(1)

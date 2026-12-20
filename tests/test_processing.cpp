@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Processing: when an engine crashes on the graphics card, the same job runs
-// again on the processor, and the card is not used again that session.
+// again on the processor, and the card is not used again that session. When
+// finishing a transcript from saved work fails, the whole recording is
+// transcribed again.
 // Uses a fake engine (a shell script), so it runs on Linux and macOS.
 #include "app/MeetingStore.h"
 #include "app/ModelCatalog.h"
 #include "app/Processing.h"
 #include "app/Settings.h"
+#include "audio/Recorder.h"
 #include "core/Transcript.h"
 
 #include <QFile>
@@ -115,6 +118,64 @@ private Q_SLOTS:
         QCOMPARE(c.size(), 2);
         QVERIFY(c[0].contains("--gpu"));
         QVERIFY(!c[1].contains("--gpu"));
+    }
+
+    // After a recording, the transcription finishes from the live
+    // transcript's saved work. If that fails, the saved work is set aside and
+    // the whole recording is transcribed from the start, once.
+    void failedFinishStartsOverFromTheRecording()
+    {
+        MeetingStore store;
+        QVERIFY(store.open(tmp.filePath("data/meetings3"), tmp.filePath("data/library3.sqlite"), nullptr));
+        Settings settings;
+        settings.setAutoNotes(false);
+        settings.setUseGpu(false);
+        const ModelSpec *speech = findModel(recommendedModel(ModelKind::Speech));
+        QVERIFY(speech);
+        settings.setSpeechModel(speech->id);
+        QDir().mkpath(QFileInfo(speech->path()).absolutePath());
+        QFile model(speech->path());
+        QVERIFY(model.open(QIODevice::WriteOnly) && model.resize(speech->bytes));
+        model.close();
+        // A transcriber that fails whenever it is asked to resume.
+        QDir().mkpath(tmp.filePath("engines/transcriber"));
+        QFile e(tmp.filePath("engines/transcriber/afterline-transcriber"));
+        QVERIFY(e.open(QIODevice::WriteOnly));
+        e.write("#!/bin/sh\n"
+                "echo \"$*\" >> \"" + tmp.filePath("transcriber-calls.txt").toUtf8() + "\"\n"
+                "case \" $* \" in *\" --resume \"*) echo '{\"type\":\"error\",\"message\":\"bad saved work\"}'; "
+                "exit 1 ;; esac\n"
+                "out=; while [ $# -gt 0 ]; do [ \"$1\" = --output ] && out=$2; shift; done\n"
+                "echo '{\"version\":1,\"segments\":[{\"id\":0,\"start\":0,\"end\":2,\"source\":\"computer\","
+                "\"text\":\"Hello\"}]}' > \"$out\"\n"
+                "echo '{\"type\":\"done\"}'\n");
+        e.close();
+        e.setPermissions(e.permissions() | QFile::ExeOwner);
+
+        MeetingInfo m = store.create("Firefox", {});
+        m.state = "saved";
+        QVERIFY(store.save(m));
+        QFile audio(m.path(audio::Recorder::kComputerFile));
+        QVERIFY(audio.open(QIODevice::WriteOnly) && audio.write(QByteArray(200, 'x')) == 200);
+        audio.close();
+        QFile saved(m.path("transcript.json.partial"));
+        QVERIFY(saved.open(QIODevice::WriteOnly) && saved.write("{\"live\":true}") > 0);
+        saved.close();
+
+        Processing processing(store, settings);
+        QSignalSpy finished(&processing, &Processing::finished);
+        QString error;
+        QVERIFY2(processing.transcribe(m.id, &error), qPrintable(error));
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 15000);
+        QVERIFY2(finished[0][2].toBool(), qPrintable(finished[0][3].toString()));
+        QFile f(tmp.filePath("transcriber-calls.txt"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QStringList c = QString::fromUtf8(f.readAll()).split('\n', Qt::SkipEmptyParts);
+        QCOMPARE(c.size(), 2);
+        QVERIFY(c[0].contains("--resume"));
+        QVERIFY(!c[1].contains("--resume"));
+        QVERIFY(!QFile::exists(m.path("transcript.json.partial")));
+        QCOMPARE(store.get(m.id).transcriptState, QString("done"));
     }
 };
 

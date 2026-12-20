@@ -70,12 +70,12 @@ void installSignalHandlers()
         }
 }
 
-void lowerPriority()
+void lowerPriority(bool idle)
 {
 #ifdef _WIN32
-    SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+    SetPriorityClass(GetCurrentProcess(), idle ? IDLE_PRIORITY_CLASS : BELOW_NORMAL_PRIORITY_CLASS);
 #else
-    setpriority(PRIO_PROCESS, 0, 10);
+    setpriority(PRIO_PROCESS, 0, idle ? 19 : 10);
     // ioprio_set(IOPRIO_WHO_PROCESS, 0, IOPRIO_CLASS_IDLE): reading the
     // recording never competes with writing one.
 #ifdef SYS_ioprio_set

@@ -82,6 +82,10 @@ jobs:
           assert "ask not what your country can do for you" in text.replace(",", ""), text
           assert 1.5 < d["segments"][0]["start"] < 3.0, d["segments"][0]["start"]
           PY
+      - name: Finish from the live transcript (ends mid-sentence, crash, pause, damaged saved work)
+        run: python3 tests/live_check.py --transcriber eng/stage/afterline-transcriber
+          --model models/ggml-base-q5_1.bin --vad models/ggml-silero-v6.2.0.bin
+          --wav eng/_deps/whisper-src/samples/jfk.wav --wav2opus ./wav2opus
 
   gpu:
     name: Graphics card (Vulkan on a software card)

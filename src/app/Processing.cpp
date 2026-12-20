@@ -615,6 +615,22 @@ void Processing::onExit(int code, QProcess::ExitStatus status)
         startNext();
         return;
     }
+    if (!ok && !m_cancelled && job.kind == Kind::Transcript && job.args.contains("--resume")) {
+        // Finishing from saved work (the live transcript, or an interrupted
+        // run) failed: the saved work may be the cause. Once, the whole
+        // recording from the start, as before there was any.
+        Job again = job;
+        again.args.removeAll("--resume");
+        QFile::remove(again.output + ".partial");
+        QFile log(logsDir() + "/engines.log");
+        if (log.open(QIODevice::Append))
+            log.write("== finishing from saved work failed; transcribing the whole recording again\n");
+        m_queue.prepend(again);
+        setState(job.meetingId, job.kind, QStringLiteral("queued"));
+        Q_EMIT queueChanged();
+        startNext();
+        return;
+    }
     QString error = m_error;
     if (!ok && error.isEmpty()) {
         if (m_cancelled)

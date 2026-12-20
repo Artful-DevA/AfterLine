@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
-// A preliminary transcript while recording: runs the transcriber in live
-// mode on the growing track files. The careful transcript is still made from
-// the whole recording once it stops; this one is only shown while recording.
+// The transcript while recording: runs the transcriber in live mode on the
+// growing track files. Its work is saved as it goes (transcript.json.partial),
+// and after the recording stops the ordinary transcription finishes from
+// there: only what live did not reach is transcribed, and every second of
+// the recording is checked before the transcript is complete.
 #pragma once
 
 #include <QObject>

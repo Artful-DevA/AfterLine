@@ -13,7 +13,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QThread>
 
 #include <algorithm>
 #include <cmath>
@@ -51,16 +50,30 @@ void LiveTranscriber::start(const QString &meetingId)
     }
     const MeetingInfo m = m_store.get(meetingId);
     const ModelSpec *speech = findModel(m_settings.speechModel());
-    QStringList args{"--live", "--model", speech->path(), "--language", m.language.isEmpty() ? m_settings.language()
-                                                                                             : m.language};
+    const QString output = m.path("transcript.json");
+    // Switched off and on again during the recording: the engine carries on
+    // from its saved work, so show those lines again too.
+    const QJsonObject saved = QJsonDocument::fromJson([&] {
+                                  QFile f(output + ".partial");
+                                  return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+                              }()).object();
+    if (saved["live"].toBool())
+        for (const auto v : saved["segments"].toArray()) {
+            const QJsonObject o = v.toObject();
+            m_lines.append({o["start"].toDouble(), o["end"].toDouble(), o["source"].toString(), o["text"].toString()});
+        }
+    QStringList args{"--live", "--model", speech->path(), "--output", output, "--language",
+                     m.language.isEmpty() ? m_settings.language() : m.language};
     const ModelSpec *vad = findModel(recommendedModel(ModelKind::SpeechDetector));
     if (vad && vad->installed())
         args << "--vad" << vad->path();
-    // Two threads: a steady, light load instead of bursts on every core,
-    // which keeps the fans quiet during the call. Still faster than real
-    // time on an ordinary laptop.
-    const int threads = std::min(2, std::max(1, QThread::idealThreadCount() - 1));
-    args << "--threads" << QString::number(threads);
+    // One thread: a steady, light load instead of bursts on every core,
+    // which keeps the fans quiet during the call. Measured on real meetings
+    // and on continuous speech, it keeps up with the conversation (about 0.7
+    // of one core) and is as accurate as more threads. When the computer is
+    // busy it falls behind (the engine runs at idle priority) and catches up
+    // later, or at Stop; the recording itself is never affected.
+    args << "--threads" << "1";
     if (const QString words = m_settings.vocabularyLine(); !words.isEmpty())
         args << "--prompt" << words;
     args << "--track" << "computer=" + m.path(audio::Recorder::kComputerFile);
@@ -116,8 +129,12 @@ void LiveTranscriber::stop()
     m_ready = false;
     proc->disconnect(this);
     requestEngineStop(proc);
-    if (!proc->waitForFinished(1500))
+    // It saves its work as it stops. Killed if it takes too long: the work
+    // saved before then is kept, and the rest is transcribed after Stop.
+    if (!proc->waitForFinished(1500)) {
         proc->kill();
+        proc->waitForFinished(1000);
+    }
     proc->deleteLater();
     m_buffer.clear();
     Q_EMIT stateChanged();

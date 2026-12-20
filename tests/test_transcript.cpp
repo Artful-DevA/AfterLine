@@ -57,6 +57,11 @@ private Q_SLOTS:
         QCOMPARE(removed, 0);
         QVERIFY(implausiblyFast("one two three four five six seven eight nine ten eleven twelve thirteen", 1.0));
         QVERIFY(!implausiblyFast("one two three four five six seven eight nine ten", 3.0));
+        // 50 invented words squeezed into the last 0.7 s of a window (seen
+        // in a live transcript); a fast but real sentence is kept.
+        QVERIFY(impossiblyFast(QString("word ").repeated(50), 0.7));
+        QVERIFY(!impossiblyFast("We have seven percent of the course already done, so let us keep going now.", 1.2));
+        QVERIFY(!impossiblyFast("Yeah okay", 0.1));
     }
 
     void filesIntoExistingFoldersOnly()

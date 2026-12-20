@@ -54,6 +54,12 @@ bool implausiblyFast(const QString &text, double seconds)
     return words > 8 && words > std::max(1.0, seconds) * 6.5;
 }
 
+bool impossiblyFast(const QString &text, double seconds)
+{
+    const int words = int(text.split(' ', Qt::SkipEmptyParts).size());
+    return words > 12 && words > std::max(1.0, seconds) * 15;
+}
+
 namespace {
 
 int editDistance(const QString &a, const QString &b, int limit)
