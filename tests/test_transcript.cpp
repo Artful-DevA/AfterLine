@@ -317,23 +317,35 @@ private Q_SLOTS:
         QCOMPARE(idy["gist"].toString(), QString("Feedback on the pitch."));
         QCOMPARE(idy["essentials"].toArray()[0].toObject()["text"].toString(), QString("Reduce slides to five or fewer."));
         QCOMPARE(idy["essentials"].toArray()[1].toObject()["text"].toString(), QString("Fix the typo in the header"));
-        // By reference: each fact in its own words; a sentence merging
-        // several, once, where the first of them is listed.
+        // By reference: each fact in its own words. A fact a later one
+        // changed is left out, the later fact standing in its place once;
+        // a "change" back in time is not believed.
+        QHash<QString, QJsonObject> plan{
+            {"K1", QJsonObject{{"text", "Release on March 12th."}, {"sources", QJsonArray{2}}, {"start", 10.0}}},
+            {"K2", QJsonObject{{"text", "Press kit ready for the 12th."}, {"sources", QJsonArray{3}}, {"start", 15.0}}},
+            {"K3", QJsonObject{{"text", "Release moves to March 26th."}, {"sources", QJsonArray{11}}, {"start", 60.0}}},
+            {"K4", QJsonObject{{"text", "Budget stays at 18,000 euros."}, {"sources", QJsonArray{14}}, {"start", 80.0}}},
+            {"D1", QJsonObject{{"text", "Press kit moves to the 26th."}, {"sources", QJsonArray{12}}, {"start", 65.0}}}};
         const QJsonObject byref = notes::validateSynthesis(
-            QJsonObject{{"gist", "A call."},
-                        {"essentials", QJsonArray{"K4", "K3"}},
-                        {"themes", QJsonArray{QJsonObject{{"heading", "Budget"}, {"facts", QJsonArray{"K2", "K1", "K3"}}}}},
-                        {"merge", QJsonArray{QJsonObject{{"text", "Priya judges cost per seat; $15 is budgeted."},
-                                                         {"refs", QJsonArray{"K1", "K3"}}}}}},
-            refs);
-        const QJsonArray ess = byref["essentials"].toArray();
-        QCOMPARE(ess.size(), 2);
-        QCOMPARE(ess[0].toObject()["text"].toString(), QString("Old thin clients have 4 GB of memory"));
-        QCOMPARE(ess[1].toObject()["text"].toString(), QString("Priya judges cost per seat; $15 is budgeted."));
-        const QJsonArray budget = byref["themes"].toArray()[0].toObject()["points"].toArray();
-        QCOMPARE(budget.size(), 2);
-        QCOMPARE(budget[0].toObject()["text"].toString(), refs["K2"]["text"].toString());
-        QCOMPARE(budget[1].toObject()["refs"].toArray(), (QJsonArray{"K1", "K3"}));
+            QJsonObject{{"gist", "A planning call."},
+                        {"essentials", QJsonArray{"K1", "K3", "K4"}},
+                        {"themes", QJsonArray{QJsonObject{{"heading", "Launch"}, {"facts", QJsonArray{"K1", "K2", "K4"}}}}},
+                        {"changed", QJsonArray{QJsonObject{{"old", "K1"}, {"new", "K3"}},
+                                               QJsonObject{{"old", "K2"}, {"new", "D1"}},
+                                               QJsonObject{{"old", "K4"}, {"new", "K1"}}}}},
+            plan);
+        auto texts = [](const QJsonArray &points) {
+            QStringList t;
+            for (const auto p : points)
+                t << p.toObject()["text"].toString();
+            return t;
+        };
+        QCOMPARE(texts(byref["essentials"].toArray()),
+                 (QStringList{"Release moves to March 26th.", "Budget stays at 18,000 euros."}));
+        QCOMPARE(texts(byref["themes"].toArray()[0].toObject()["points"].toArray()),
+                 (QStringList{"Release moves to March 26th.", "Press kit moves to the 26th.", "Budget stays at 18,000 euros."}));
+        QCOMPARE(byref["themes"].toArray().size(), 1);  // nothing changed is kept as "Also discussed"
+        QCOMPARE(byref["changed"].toArray().size(), 2);
         // A date from the same lines as a point in its theme says it again.
         QHash<QString, QJsonObject> dated{
             {"K1", QJsonObject{{"text", "The pilot must run by end of February."}, {"sources", QJsonArray{21, 22}}}},
@@ -342,7 +354,7 @@ private Q_SLOTS:
         const QJsonArray when = notes::validateSynthesis(
             QJsonObject{{"essentials", QJsonArray{"K1"}},
                         {"themes", QJsonArray{QJsonObject{{"heading", "Timing"}, {"facts", QJsonArray{"K1", "T1", "T2"}}}}},
-                        {"merge", QJsonArray{}}},
+                        {"changed", QJsonArray{}}},
             dated)["themes"].toArray()[0].toObject()["points"].toArray();
         QCOMPARE(when.size(), 2);
         QCOMPARE(when[1].toObject()["text"].toString(), QString("March: Peak season."));

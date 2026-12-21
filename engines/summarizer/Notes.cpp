@@ -362,20 +362,18 @@ QString synthesisGrammar(const QStringList &ids)
         types << "\"\\\"" + t + "\\\"\"";
     if (experiment("byref") && !ids.isEmpty()) {
         // "byref": the model groups and orders the facts by id (only ids that
-        // exist), and writes a sentence only to merge facts that repeat or
-        // correct each other.
+        // exist), and names the facts a later one changed.
         QStringList refs;
         for (const auto &id : ids)
             refs << "\"\\\"" + id + "\\\"\"";
-        return QString(R"(root ::= "{" ws "\"who\":" ws string "," ws "\"meeting_type\":" ws type "," ws "\"title\":" ws string "," ws "\"gist\":" ws string "," ws "\"essentials\":" ws essentials "," ws "\"themes\":" ws themes "," ws "\"merge\":" ws merges ws "}"
+        return QString(R"(root ::= "{" ws "\"changed\":" ws changes "," ws "\"who\":" ws string "," ws "\"meeting_type\":" ws type "," ws "\"title\":" ws string "," ws "\"gist\":" ws string "," ws "\"essentials\":" ws essentials "," ws "\"themes\":" ws themes ws "}"
 type ::= %1
 essentials ::= "[" ws ref ( "," ws ref ){0,4} ws "]"
 themes ::= "[" ws theme ( "," ws theme ){0,6} ws "]"
 theme ::= "{" ws "\"heading\":" ws string "," ws "\"facts\":" ws facts ws "}"
 facts ::= "[" ws ref ( "," ws ref ){0,11} ws "]"
-merges ::= "[" ws ( merge ( "," ws merge ){0,9} )? ws "]"
-merge ::= "{" ws "\"text\":" ws string "," ws "\"refs\":" ws mrefs ws "}"
-mrefs ::= "[" ws ref ( "," ws ref ){1,7} ws "]"
+changes ::= "[" ws ( change ( "," ws change ){0,9} )? ws "]"
+change ::= "{" ws "\"old\":" ws ref "," ws "\"new\":" ws ref ws "}"
 ref ::= %2
 )").arg(types.join(" | "), refs.join(" | ")) + commonRules();
     }
@@ -415,10 +413,12 @@ JsonShape synthesisShape()
     s.keys["themes"] = {"heading", "points"};
     s.keys["points"] = {"text", "refs"};
     if (experiment("byref")) {
-        s.keys[""] << "merge";
+        s.keys[""].prepend("changed");
         s.keys["themes"] = {"heading", "facts"};
-        s.keys["merge"] = {"text", "refs"};
-        s.types["facts"] = s.types["merge"] = 'a';
+        s.keys["changed"] = {"old", "new"};
+        s.types["facts"] = s.types["changed"] = 'a';
+        // An id is the model's own word, quote and all.
+        s.types["old"] = s.types["new"] = 'b';
     }
     for (const char *k : {"who", "title", "gist", "heading", "text"})
         s.types[k] = 's';
@@ -597,10 +597,12 @@ QString synthesisSystemPrompt(const QString &languageCode)
                        "themes by importance, and list each theme's fact ids, most important first. Leave out minor "
                        "or small-talk facts; they stay in the detailed notes. The facts are shown in their own "
                        "words, so you do not rewrite them.\n"
-                       "6. merge: only where two or more facts you listed say the same thing, or one corrects or "
-                       "updates another: one sentence that combines them, with all their ids; when they contradict "
-                       "each other, it says what holds at the end of the meeting. It is shown instead of those "
-                       "facts. An empty list when no facts repeat or contradict each other.\n")
+                       "Before step 0, changed: plans often change during a meeting, and the earlier facts then "
+                       "no longer hold. Read the facts in time order and check every date, number, owner and plan: "
+                       "for each fact that a later fact changes, corrects or replaces, give old = the earlier fact "
+                       "and new = the later one. For example, \"The review is on Tuesday\" at 2:10 and \"The "
+                       "review moves to Thursday\" at 9:40: old is the Tuesday fact. The old fact is then left out "
+                       "of the notes. An empty list only when nothing changed.\n")
                  : QStringLiteral(
                        "4. essentials: the 3 to 5 things most worth remembering weeks from now, most important first. Prefer "
                        "outcomes, decisions, surprising facts, numbers and commitments over background.\n"
@@ -717,44 +719,53 @@ static bool isRestatement(const QJsonObject &p, const QJsonArray &list)
     return false;
 }
 
-// "byref": lists of fact ids, and sentences that merge some of them, become
-// the usual points: each fact as it is (its id), or the sentence merging it
-// with others, once, where the first of them is listed.
-static QJsonObject expandReferences(QJsonObject raw)
+// "byref": lists of fact ids become the usual points, each fact in its own
+// words. A fact a later one changed is left out; the later fact stands in
+// its place when it is not listed itself. Only a fact from before its
+// replacement counts as changed.
+static QJsonObject expandReferences(QJsonObject raw, const QHash<QString, QJsonObject> &refs)
 {
-    if (!raw.contains("merge"))
+    if (!raw.contains("changed"))
         return raw;
-    QHash<QString, int> mergedIn;
-    const QJsonArray merges = raw["merge"].toArray();
-    for (int m = 0; m < merges.size(); ++m)
-        for (const auto r : merges[m].toObject()["refs"].toArray())
-            if (!mergedIn.contains(r.toString()))
-                mergedIn.insert(r.toString(), m);
-    auto expand = [&](const QJsonArray &ids) {
+    QHash<QString, QString> replacedBy;
+    for (const auto c : raw["changed"].toArray()) {
+        const QString old = c.toObject()["old"].toString(), now = c.toObject()["new"].toString();
+        if (old == now || !refs.contains(old) || !refs.contains(now)
+            || refs[old]["start"].toDouble(-1) > refs[now]["start"].toDouble(-1))
+            continue;
+        replacedBy.insert(old, now);
+    }
+    QJsonArray changed;
+    for (auto it = replacedBy.cbegin(); it != replacedBy.cend(); ++it)
+        changed.append(QJsonObject{{"old", it.key()}, {"new", it.value()}});
+    raw["changed"] = changed;
+    auto expand = [&](const QJsonArray &ids, QSet<QString> &listed) {
         QJsonArray points;
-        QSet<int> shown;
         for (const auto v : ids) {
-            const QString id = v.toString();
-            if (!mergedIn.contains(id)) {
+            QString id = v.toString();
+            for (int hops = 0; replacedBy.contains(id) && hops < 10; ++hops)
+                id = replacedBy[id];
+            if (!listed.contains(id)) {
+                listed.insert(id);
                 points.append(id);
-            } else if (!shown.contains(mergedIn[id])) {
-                shown.insert(mergedIn[id]);
-                points.append(merges[mergedIn[id]]);
             }
         }
         return points;
     };
-    raw["essentials"] = expand(raw["essentials"].toArray());
+    QSet<QString> inEssentials;
+    raw["essentials"] = expand(raw["essentials"].toArray(), inEssentials);
     QJsonArray themes;
+    QSet<QString> inThemes;
     for (const auto t : raw["themes"].toArray())
-        themes.append(QJsonObject{{"heading", t.toObject()["heading"]}, {"points", expand(t.toObject()["facts"].toArray())}});
+        themes.append(QJsonObject{{"heading", t.toObject()["heading"]},
+                                  {"points", expand(t.toObject()["facts"].toArray(), inThemes)}});
     raw["themes"] = themes;
     return raw;
 }
 
 QJsonObject validateSynthesis(const QJsonObject &given, const QHash<QString, QJsonObject> &refs)
 {
-    const QJsonObject raw = expandReferences(given);
+    const QJsonObject raw = expandReferences(given, refs);
     QString allFacts;
     for (const auto &f : refs)
         allFacts += f["text"].toString() + ' ' + f["task"].toString() + '\n';
@@ -881,8 +892,11 @@ QJsonObject validateSynthesis(const QJsonObject &given, const QHash<QString, QJs
     std::sort(keys.begin(), keys.end(), [](const QString &a, const QString &b) {
         return a.at(0) != b.at(0) ? a.at(0) < b.at(0) : a.mid(1).toInt() < b.mid(1).toInt();
     });
+    QSet<QString> changedFacts;
+    for (const auto c : raw["changed"].toArray())
+        changedFacts.insert(c.toObject()["old"].toString());
     for (const QString &id : keys) {
-        if (!id.startsWith('K') || cited.contains(id))
+        if (!id.startsWith('K') || cited.contains(id) || changedFacts.contains(id))
             continue;
         const QJsonObject fact = refs.value(id);
         rest.append(QJsonObject{{"text", fact["text"].toString()}, {"refs", QJsonArray{id}},
@@ -893,6 +907,8 @@ QJsonObject validateSynthesis(const QJsonObject &given, const QHash<QString, QJs
         themes.append(QJsonObject{{"heading", QString()}, {"rest", true}, {"points", rest}});
     out["themes"] = themes;
     out["uncited_points"] = rest.size();
+    if (raw.contains("changed"))
+        out["changed"] = raw["changed"];
     return out;
 }
 
