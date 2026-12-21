@@ -619,11 +619,21 @@ private Q_SLOTS:
             QJsonObject{{"text", "A."}, {"sources", QJsonArray{1}}},
             QJsonObject{{"text", "B."}, {"sources", QJsonArray{3}}},
             QJsonObject{{"text", "C."}, {"sources", QJsonArray{3}}}};
-        const QJsonObject r = notes::validateCatchUp(
-            {{"now", " Budget "}, {"asked_you", "None."}, {"your_move", "N/A"}, {"points", points}}, 3);
+        const QJsonArray lines{QJsonObject{{"start", 1.0}, {"source", "computer"}, {"text", "Hi."}},
+                               QJsonObject{{"start", 5.0}, {"source", "microphone"}, {"text", "Can you check?"}},
+                               QJsonObject{{"start", 9.0}, {"source", "computer"}, {"text", " Can you send it?"}}};
+        const QJsonObject r = notes::validateCatchUp({{"directed", "nobody"},
+                                                      {"line", 0},
+                                                      {"request", "None."},
+                                                      {"your_move", "N/A"},
+                                                      {"now", " Budget "},
+                                                      {"points", points}},
+                                                     lines);
         QCOMPARE(r["now"].toString(), QString("Budget"));
+        QCOMPARE(r["directed"].toString(), QString("nobody"));
         QVERIFY(r["asked_you"].toString().isEmpty());
         QVERIFY(r["your_move"].toString().isEmpty());
+        QVERIFY(!r.contains("quote"));
         const QJsonArray kept = r["points"].toArray();
         QCOMPARE(kept.size(), 3);  // at most three
         QCOMPARE(kept[0].toObject()["sources"].toArray(), QJsonArray{2});
@@ -634,6 +644,55 @@ private Q_SLOTS:
              QJsonObject{{"start", 70.0}, {"source", "computer"}, {"text", "Can you send it?"}}});
         QVERIFY(prompt.contains("[1 00:01:05 You] Hi there"));
         QVERIFY(prompt.contains("[2 00:01:10 Others] Can you send it?"));
+    }
+
+    // Catch me up only says you were asked something with the line it was
+    // said in, said by someone else; anything less is not your task.
+    void catchUpNeedsEvidenceForYourTask()
+    {
+        const QJsonArray lines{QJsonObject{{"start", 61.0}, {"source", "computer"}, {"text", "Sam, can you  send it?"}},
+                               QJsonObject{{"start", 65.0}, {"source", "microphone"}, {"text", "Can you send it?"}}};
+        auto check = [&](const QJsonObject &raw) { return notes::validateCatchUpUrgent(raw, lines); };
+        QJsonObject r = check({{"directed", "you"}, {"line", 1}, {"request", "Send it."}, {"your_move", "Send it."}});
+        QCOMPARE(r["directed"].toString(), QString("you"));
+        QCOMPARE(r["asked_you"].toString(), QString("Send it."));
+        QCOMPARE(r["your_move"].toString(), QString("Send it."));
+        QCOMPARE(r["quote"].toString(), QString("Sam, can you send it?"));  // the real line, not the model's words
+        QCOMPARE(r["start"].toDouble(), 61.0);
+        // No such line: nothing to show for it.
+        r = check({{"directed", "you"}, {"line", 9}, {"request", "Send it."}});
+        QCOMPARE(r["directed"].toString(), QString("nobody"));
+        QVERIFY(r["request"].toString().isEmpty() && !r.contains("quote"));
+        // The user's own words are not a request to the user.
+        r = check({{"directed", "you"}, {"line", 2}, {"request", "Send it."}, {"your_move", "Send it."}});
+        QCOMPARE(r["directed"].toString(), QString("unclear"));
+        QVERIFY(r["asked_you"].toString().isEmpty() && r["your_move"].toString().isEmpty());
+        // A request with no words is not shown as yours.
+        r = check({{"directed", "you"}, {"line", 1}, {"request", "None"}});
+        QCOMPARE(r["directed"].toString(), QString("unclear"));
+        // Someone else's task: shown with its line, never as your move.
+        r = check({{"directed", "someone_else"}, {"line", 1}, {"request", "Sam sends it."}, {"your_move", "Wait."}});
+        QCOMPARE(r["directed"].toString(), QString("someone_else"));
+        QCOMPARE(r["request"].toString(), QString("Sam sends it."));
+        QVERIFY(r["asked_you"].toString().isEmpty() && r["your_move"].toString().isEmpty());
+        QCOMPARE(r["line"].toInt(), 1);
+        // Anything else counts as nobody.
+        QCOMPARE(check({{"directed", "everyone"}, {"line", 1}})["directed"].toString(), QString("nobody"));
+    }
+
+    // The urgent part is shown as soon as it is written, before the rest.
+    void catchUpUrgentPartArrivesFirst()
+    {
+        const QJsonArray lines{QJsonObject{{"start", 3.0}, {"source", "computer"}, {"text", "Can you send it?"}}};
+        QVERIFY(notes::catchUpUrgentSoFar("{\"directed\": \"you\", \"line\": 1, \"request\": \"Send", lines).isEmpty());
+        // The word now inside the request is not the start of the next part.
+        QVERIFY(notes::catchUpUrgentSoFar("{\"directed\": \"you\", \"line\": 1, \"request\": \"Say \\\"now\\\"", lines)
+                    .isEmpty());
+        const QJsonObject r = notes::catchUpUrgentSoFar(
+            "{\"directed\": \"you\", \"line\": 1, \"request\": \"Send it.\", \"your_move\": \"\", \"now\": \"Bud", lines);
+        QCOMPARE(r["directed"].toString(), QString("you"));
+        QCOMPARE(r["request"].toString(), QString("Send it."));
+        QCOMPARE(r["quote"].toString(), QString("Can you send it?"));
     }
 };
 

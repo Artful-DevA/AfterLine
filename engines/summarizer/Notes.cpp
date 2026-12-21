@@ -2,6 +2,7 @@
 #include "Notes.h"
 
 #include <QHash>
+#include <QJsonDocument>
 #include <QRegularExpression>
 #include <QSet>
 #include <QStringList>
@@ -948,32 +949,43 @@ QString liveLines(const QJsonArray &lines)
 
 QString catchUpSystemPrompt()
 {
-    return "You help someone who is in a live meeting and stopped paying attention for a moment. You get the latest "
-           "part of the live transcript, one numbered line each: [number time speaker] text. \"You\" is the user; "
-           "\"Others\" are the other people in the call. The transcript is rough live speech recognition.\n"
-           "Answer in JSON:\n"
+    return "You help someone who is in a live meeting, stopped paying attention for a moment, and may be expected to "
+           "answer right now. You get the latest lines of the live transcript, numbered: [number time speaker] text. "
+           "\"You\" is the user; \"Others\" are everyone else in the call. The transcript is rough live speech "
+           "recognition.\n"
+           "Answer in JSON, in this order:\n"
+           "- directed: the latest question or request in these lines that is still open (not answered or done "
+           "yet). \"you\" only if it is clearly meant for the user: it names them, or it plainly asks the person "
+           "who just spoke as \"You\", or only the user can be meant. \"someone_else\" if it is meant for someone "
+           "else. \"unclear\" if you cannot tell who is meant. \"nobody\" if no question or request is open.\n"
+           "- line: the number of the line with that question or request; 0 when directed is \"nobody\".\n"
+           "- request: who asks whom to answer or do what, in one short sentence (\"They ask you to confirm the "
+           "budget by Friday.\"). Empty when directed is \"nobody\".\n"
+           "- your_move: only when directed is \"you\": what the user should do now, in a few words. Otherwise "
+           "empty.\n"
            "- now: what is being talked about right now, in one short sentence.\n"
-           "- asked_you: only if someone in these lines asked the user a question or asked them to do something, "
-           "and the user has not answered yet: who asked what, in one sentence (\"They asked whether you can send "
-           "the slides by Friday.\"). Otherwise an empty string.\n"
-           "- your_move: only if it is clear what the user is expected to do right now (answer that question, give "
-           "their update, share their screen): say it in a few words. Otherwise an empty string.\n"
-           "- points: at most 3 things said in these lines worth knowing (decisions, numbers, tasks, dates), each "
-           "a short sentence with the line numbers it comes from. Fewer is fine.\n"
-           "Use only what the transcript says. Never guess or invent. When the user is not addressed, asked_you "
-           "and your_move stay empty. Write in the language of the transcript.";
+           "- points: at most 3 things in these lines worth knowing (decisions, numbers, tasks, dates; when "
+           "something was corrected, only the corrected version), each one short sentence. The line numbers go in "
+           "sources, never in the text.\n"
+           "Use only what the transcript says. Never guess or invent a request; when in doubt, \"unclear\". Write "
+           "in the language of the transcript.";
 }
 
 QString catchUpUserPrompt(const QJsonArray &lines)
 {
-    return "Live transcript, latest part:\n" + liveLines(lines) + "\nCatch me up, as JSON.";
+    return "Live transcript, latest lines:\n" + liveLines(lines) + "\nCatch me up, as JSON.";
 }
 
 QString catchUpGrammar()
 {
-    return QString(R"(root ::= "{" ws "\"now\":" ws string "," ws "\"asked_you\":" ws string "," ws "\"your_move\":" ws string "," ws "\"points\":" ws points ws "}"
+    // Short strings and at most three sources: a stuck model cannot run on
+    // (it once listed line numbers until the length limit).
+    return QString(R"(root ::= "{" ws "\"directed\":" ws directed "," ws "\"line\":" ws id "," ws "\"request\":" ws short "," ws "\"your_move\":" ws short "," ws "\"now\":" ws short "," ws "\"points\":" ws points ws "}"
+directed ::= "\"you\"" | "\"someone_else\"" | "\"unclear\"" | "\"nobody\""
 points ::= "[" ws ( point ( "," ws point ){0,2} )? ws "]"
-point ::= "{" ws "\"text\":" ws string "," ws "\"sources\":" ws ids ws "}"
+point ::= "{" ws "\"text\":" ws short "," ws "\"sources\":" ws cids ws "}"
+cids ::= "[" ws id ( "," ws id ){0,2} ws "]"
+short ::= "\"" char{0,240} "\""
 )") + kCommonRules;
 }
 
@@ -991,8 +1003,67 @@ QString liveAskUserPrompt(const QString &question, const QJsonArray &lines)
     return "Live transcript so far:\n" + liveLines(lines) + "\nQuestion: " + question + "\nAnswer as JSON.";
 }
 
-QJsonObject validateCatchUp(const QJsonObject &raw, int lineCount)
+namespace {
+// "None", "N/A" and the like mean nothing.
+QString meaningful(const QString &v)
 {
+    const QString t = v.trimmed();
+    static const QRegularExpression nothing(R"(^(none|n/?a|nothing|no(ne)?\.?|-|—)\.?$)",
+                                            QRegularExpression::CaseInsensitiveOption);
+    return nothing.match(t).hasMatch() ? QString() : t;
+}
+}  // namespace
+
+QJsonObject validateCatchUpUrgent(const QJsonObject &raw, const QJsonArray &lines)
+{
+    QString directed = raw["directed"].toString();
+    if (directed != "you" && directed != "someone_else" && directed != "unclear")
+        directed = "nobody";
+    const int line = raw["line"].toInt(0);
+    const bool lineValid = line >= 1 && line <= int(lines.size());
+    const QJsonObject said = lineValid ? lines[line - 1].toObject() : QJsonObject();
+    QString request = meaningful(raw["request"].toString());
+    QString move = meaningful(raw["your_move"].toString());
+    // Evidence: a request is only shown with the line it was said in, and a
+    // request for the user must come from someone else. Without that, it is
+    // not presented as the user's task.
+    if (directed != "nobody" && (!lineValid || said["source"].toString() == "microphone"))
+        directed = lineValid ? "unclear" : "nobody";
+    if (directed == "you" && request.isEmpty())
+        directed = "unclear";
+    if (directed != "you")
+        move.clear();
+    if (directed == "nobody")
+        request.clear();
+    QJsonObject out{{"directed", directed}, {"request", request}, {"your_move", move},
+                    // Old readers: the user's task, only when it is theirs.
+                    {"asked_you", directed == "you" ? request : QString()}};
+    if (directed != "nobody") {
+        out["line"] = line;
+        out["quote"] = said["text"].toString().simplified();
+        out["start"] = said["start"].toDouble();
+    }
+    return out;
+}
+
+QJsonObject catchUpUrgentSoFar(const QByteArray &partial, const QJsonArray &lines)
+{
+    // The urgent part comes first; once "now" begins, it is complete.
+    int at = partial.indexOf("\"now\"");
+    while (at > 0 && partial[at - 1] == '\\')  // inside a string, not the key
+        at = partial.indexOf("\"now\"", at + 1);
+    if (at < 0)
+        return {};
+    QByteArray head = partial.left(at).trimmed();
+    if (head.endsWith(','))
+        head.chop(1);
+    const QJsonDocument doc = QJsonDocument::fromJson(head + "}");
+    return doc.isObject() ? validateCatchUpUrgent(doc.object(), lines) : QJsonObject();
+}
+
+QJsonObject validateCatchUp(const QJsonObject &raw, const QJsonArray &lines)
+{
+    const int lineCount = int(lines.size());
     auto validSources = [lineCount](const QJsonArray &in) {
         QJsonArray out;
         for (const auto s : in) {
@@ -1002,13 +1073,6 @@ QJsonObject validateCatchUp(const QJsonObject &raw, int lineCount)
         }
         return out;
     };
-    // "None", "N/A" and the like mean nothing.
-    auto field = [](const QString &v) {
-        const QString t = v.trimmed();
-        static const QRegularExpression nothing(R"(^(none|n/?a|nothing|no(ne)?\.?|-|—)\.?$)",
-                                                QRegularExpression::CaseInsensitiveOption);
-        return nothing.match(t).hasMatch() ? QString() : t;
-    };
     QJsonArray points;
     for (const auto v : raw["points"].toArray()) {
         const QJsonObject p = v.toObject();
@@ -1017,10 +1081,10 @@ QJsonObject validateCatchUp(const QJsonObject &raw, int lineCount)
         if (!text.isEmpty() && !sources.isEmpty() && points.size() < 3)
             points.append(QJsonObject{{"text", text}, {"sources", sources}});
     }
-    return {{"now", field(raw["now"].toString())},
-            {"asked_you", field(raw["asked_you"].toString())},
-            {"your_move", field(raw["your_move"].toString())},
-            {"points", points}};
+    QJsonObject out = validateCatchUpUrgent(raw, lines);
+    out["now"] = meaningful(raw["now"].toString());
+    out["points"] = points;
+    return out;
 }
 
 }  // namespace notes

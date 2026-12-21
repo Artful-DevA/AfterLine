@@ -790,6 +790,8 @@ void Processing::startAsk()
             m_askBuffer.remove(0, nl + 1);
             if (e["type"].toString() == "error")
                 m_askError = e["message"].toString();
+            else if (e["type"].toString() == "urgent")  // Catch me up: whether the user was asked something
+                Q_EMIT catchUpUrgent(m_askJob.meetingId, e);
         }
     });
     connect(proc, &QProcess::finished, this, &Processing::onAskExit);

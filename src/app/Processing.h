@@ -49,7 +49,9 @@ public:
     // ([{start, source, text}], the newest last), what is going on now, or
     // (with a question) an answer from the meeting so far. The result
     // arrives via answerReady(requestId, ...): {now, asked_you, your_move,
-    // points} or, with a question, {found, answer, sources}.
+    // points, directed, request, quote, start} or, with a question, {found,
+    // answer, sources}. Whether the user was asked something comes first,
+    // via catchUpUrgent.
     bool catchUp(const QString &requestId, const QJsonArray &lines, const QString &question,
                  QString *error = nullptr);
     // Files a meeting into one of the folders (or suggests a new one) from
@@ -98,6 +100,10 @@ Q_SIGNALS:
     void started(const QString &meetingId, afterline::Processing::Kind kind);
     void finished(const QString &meetingId, afterline::Processing::Kind kind, bool ok, const QString &error);
     void answerReady(const QString &requestId, const QJsonObject &answer, const QString &error);
+    // Catch me up, before the rest of the answer: {directed: you |
+    // someone_else | unclear | nobody, request, your_move, and with a request
+    // the line it was said in: quote, start}.
+    void catchUpUrgent(const QString &requestId, const QJsonObject &urgent);
     void queueChanged();
     // A meeting was filed into a folder, or a new folder was suggested for it.
     void organized(const QString &meetingId, const QString &folder, const QString &suggestion);

@@ -31,6 +31,9 @@ namespace afterline::ui {
 using audio::CaptureStream;
 
 namespace {
+// How far back Catch me up looks (measured with bench/catchup).
+constexpr double kCatchUpSeconds = 120;
+
 QWidget *card(QWidget *parent = nullptr)
 {
     auto *w = new QWidget(parent);
@@ -547,6 +550,7 @@ QWidget *RecordView::buildRecording()
     m_catchUpDots.setInterval(400);
     connect(&m_catchUpDots, &QTimer::timeout, this, &RecordView::showCatchUpProgress);
     connect(m_ctx.processing, &Processing::answerReady, this, &RecordView::showCatchUpAnswer);
+    connect(m_ctx.processing, &Processing::catchUpUrgent, this, &RecordView::showCatchUpUrgent);
 
     m_live = new QTextBrowser;
     m_live->setOpenLinks(false);
@@ -595,11 +599,13 @@ void RecordView::askCatchUp(const QString &question)
         setCatchUpText(why);
         return;
     }
-    // The button looks at the last five minutes; a question at as much of the
-    // meeting as fits (newest first, about 16,000 characters).
+    // The button looks at the last two minutes: enough to know who was asked
+    // what, and short enough to answer while it still matters. A question
+    // looks at as much of the meeting as fits (newest first, about 16,000
+    // characters).
     QVector<LiveLine> picked;
     int chars = 0;
-    const double since = all.last().end - 5 * 60;
+    const double since = all.last().end - kCatchUpSeconds;
     for (int i = int(all.size()) - 1; i >= 0; --i) {
         if (question.isEmpty() ? all[i].end < since : chars + all[i].text.size() > 16000)
             break;
@@ -622,6 +628,22 @@ void RecordView::askCatchUp(const QString &question)
     m_catchUpSince.start();
     m_catchUpDots.start();
     m_catchUpQuestion = !question.isEmpty();
+    m_catchUpUrgent.clear();
+    m_catchUpLatest.clear();
+    if (!m_catchUpQuestion) {
+        // The newest lines straight away, while the rest is worked out.
+        const QString muted = Theme::hex(Token::Muted);
+        m_catchUpLatest = QString("<p style='margin:8px 0 4px 0; color:%1'>%2</p>").arg(muted, tr("Latest conversation"));
+        for (qsizetype i = std::max<qsizetype>(0, picked.size() - 3); i < picked.size(); ++i) {
+            const LiveLine &l = picked[i];
+            const QString color =
+                Theme::hex(l.source == "microphone" ? Token::TrackMicrophone : Token::TrackComputer);
+            m_catchUpLatest += QString("<p style='margin:0 0 4px 0'><span style='color:%1; font-weight:600'>%2</span>"
+                                       " <span style='color:%3'>%4</span> %5</p>")
+                                   .arg(color, speakerName(l.source).toHtmlEscaped(), muted, formatTime(l.start),
+                                        l.text.toHtmlEscaped());
+        }
+    }
     showCatchUpProgress();
 }
 
@@ -642,14 +664,60 @@ void RecordView::setCatchUpText(const QString &html) { m_catchUpBody->setText(ht
 void RecordView::showCatchUpProgress()
 {
     const int dots = 1 + int(m_catchUpSince.elapsed() / 400) % 3;
-    QString text = (m_catchUpQuestion ? tr("Looking through the meeting so far") : tr("Reading the last few minutes")) +
+    if (!m_catchUpUrgent.isEmpty()) {
+        setCatchUpText(m_catchUpUrgent + "<p style='margin:0; color:" + Theme::hex(Token::Muted) + "'>" +
+                       tr("Preparing the remaining context") + QString(".").repeated(dots) + "</p>" + m_catchUpLatest);
+        return;
+    }
+    QString text = (m_catchUpQuestion ? tr("Looking through the meeting so far")
+                                      : tr("Checking whether you were asked anything")) +
                    QString(".").repeated(dots);
     // Measured: about a minute on a 4-core processor without a graphics card.
     if (m_catchUpSince.elapsed() > 15000)
         text += "<br><span style='color:" + Theme::hex(Token::Muted) + "'>" +
                 tr("This can take a minute on computers without a fast graphics card. The recording keeps going.") +
                 "</span>";
-    setCatchUpText(text);
+    setCatchUpText(text + m_catchUpLatest);
+}
+
+QString RecordView::catchUpUrgentHtml(const QJsonObject &urgent) const
+{
+    const QString muted = Theme::hex(Token::Muted);
+    const QString directed = urgent["directed"].toString();
+    const QString request = urgent["request"].toString().toHtmlEscaped();
+    auto para = [](const QString &html) { return "<p style='margin:0 0 6px 0'>" + html + "</p>"; };
+    // Where it was said, word for word, so you can check it yourself.
+    const QString source = urgent.contains("quote")
+                               ? para(QString("<span style='color:%1'>%2 · “%3”</span>")
+                                          .arg(muted, formatTime(urgent["start"].toDouble()),
+                                               urgent["quote"].toString().toHtmlEscaped()))
+                               : QString();
+    if (directed == "you") {
+        QString html = para(QString("<b style='color:%1'>%2</b><br>%3")
+                                .arg(Theme::hex(Token::Accent), tr("What you were asked"), request)) +
+                       source;
+        if (!urgent["your_move"].toString().isEmpty())
+            html += para("<b>" + tr("Your move:") + "</b> " + urgent["your_move"].toString().toHtmlEscaped());
+        return html;
+    }
+    if (directed == "someone_else")
+        return para(QString("<span style='color:%1'>%2</span><br>%3")
+                        .arg(muted, tr("Nobody asked you anything. Someone else was asked:"), request)) +
+               source;
+    if (directed == "unclear")
+        return para(QString("<b>%1</b><br>%2")
+                        .arg(tr("Someone was asked something, but it isn't clear who:"), request)) +
+               source;
+    return para(QString("<span style='color:%1'>%2</span>")
+                    .arg(muted, tr("Nobody asked you anything in the last two minutes.")));
+}
+
+void RecordView::showCatchUpUrgent(const QString &requestId, const QJsonObject &urgent)
+{
+    if (requestId != m_catchUpRequest || m_catchUpQuestion)
+        return;
+    m_catchUpUrgent = catchUpUrgentHtml(urgent);
+    showCatchUpProgress();
 }
 
 void RecordView::showCatchUpAnswer(const QString &requestId, const QJsonObject &answer, const QString &error)
@@ -691,10 +759,7 @@ void RecordView::showCatchUpAnswer(const QString &requestId, const QJsonObject &
             return QString("<p style='margin:0 0 6px 0'><b%1>%2</b> %3</p>")
                 .arg(color.isEmpty() ? QString() : " style='color:" + color + "'", label, t);
         };
-        if (!answer["asked_you"].toString().isEmpty())
-            html += line(tr("Asked you:"), answer["asked_you"].toString(), Theme::hex(Token::Accent));
-        if (!answer["your_move"].toString().isEmpty())
-            html += line(tr("Your move:"), answer["your_move"].toString());
+        html = catchUpUrgentHtml(answer);
         if (!answer["now"].toString().isEmpty())
             html += line(tr("Now:"), answer["now"].toString());
         const QJsonArray points = answer["points"].toArray();
@@ -706,12 +771,6 @@ void RecordView::showCatchUpAnswer(const QString &requestId, const QJsonObject &
             }
             html += "</ul>";
         }
-        if (html.isEmpty())
-            html = tr("Nothing much to catch up on in the last few minutes.");
-        else if (answer["asked_you"].toString().isEmpty())
-            html = QString("<p style='margin:0 0 6px 0; color:%1'>%2</p>")
-                       .arg(muted, tr("Nobody asked you anything in the last few minutes.")) +
-                   html;
     }
     setCatchUpText(html);
 }

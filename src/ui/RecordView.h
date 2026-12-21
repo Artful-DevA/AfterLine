@@ -117,6 +117,10 @@ private:
     void setCatchUpText(const QString &html);
     void showCatchUpProgress();
     bool m_catchUpQuestion = false;
+    QString m_catchUpLatest;  // the newest lines, shown the moment you press
+    QString m_catchUpUrgent;  // whether you were asked something, once known
+    void showCatchUpUrgent(const QString &requestId, const QJsonObject &urgent);
+    QString catchUpUrgentHtml(const QJsonObject &urgent) const;
     QTimer m_timerTick;
     bool m_active = false;
     QString m_preselect;

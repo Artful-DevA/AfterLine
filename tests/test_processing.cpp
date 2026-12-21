@@ -59,6 +59,7 @@ private Q_SLOTS:
                 "echo \"$*\" >> \"" + tmp.filePath("calls.txt").toUtf8() + "\"\n"
                 "case \" $* \" in *\" --gpu \"*) kill -SEGV $$ ;; esac\n"
                 "out=; while [ $# -gt 0 ]; do [ \"$1\" = --output ] && out=$2; shift; done\n"
+                "echo '{\"type\":\"urgent\",\"directed\":\"nobody\"}'\n"
                 "echo '{\"now\":\"on the processor\",\"asked_you\":\"\",\"your_move\":\"\",\"points\":[]}' > \"$out\"\n"
                 "echo '{\"type\":\"done\"}'\n");
         e.close();
@@ -72,6 +73,7 @@ private Q_SLOTS:
         Settings settings;
         Processing processing(store, settings);
         QSignalSpy answers(&processing, &Processing::answerReady);
+        QSignalSpy urgent(&processing, &Processing::catchUpUrgent);
         const QJsonArray lines{QJsonObject{{"start", 1.0}, {"source", "computer"}, {"text", "Hello"}}};
 
         QString error;
@@ -80,6 +82,10 @@ private Q_SLOTS:
         QCOMPARE(answers[0][0].toString(), QString("first"));
         QCOMPARE(answers[0][2].toString(), QString());  // no error shown
         QCOMPARE(answers[0][1].toJsonObject()["now"].toString(), QString("on the processor"));
+        // Whether you were asked something arrives first, for the same request.
+        QCOMPARE(urgent.size(), 1);  // the crashed try never got that far
+        QCOMPARE(urgent[0][0].toString(), QString("first"));
+        QCOMPARE(urgent[0][1].toJsonObject()["directed"].toString(), QString("nobody"));
         QStringList c = calls();
         QCOMPARE(c.size(), 2);
         QVERIFY(c[0].contains("--gpu"));

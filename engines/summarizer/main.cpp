@@ -243,6 +243,8 @@ public:
             const int pn = llama_token_to_piece(m_vocab, tok, piece, sizeof(piece), 0, false);
             if (pn > 0)
                 out.append(piece, pn);
+            if (onText)
+                onText(out);
             if (llama_decode(m_ctx, llama_batch_get_one(&tok, 1)) != 0) {
                 m_decodeFailed = !g_abort;
                 break;
@@ -286,6 +288,10 @@ public:
         }
         return doc.object();
     }
+
+    // Called with the answer so far after every word (Catch me up shows its
+    // urgent part before the rest is written).
+    std::function<void(const QByteArray &)> onText;
 
 private:
     // The next word: the same choice as filtering the whole vocabulary by the
@@ -524,16 +530,31 @@ int runCatchUp(Model &model, const QString &question, const QString &linesPath, 
     QString error;
     QJsonObject result;
     if (question.isEmpty()) {
+        // Whether the user was just asked something is written first and sent
+        // as soon as it is complete; what is going on follows.
+        bool urgentSent = false;
+        model.onText = [&](const QByteArray &soFar) {
+            if (urgentSent)
+                return;
+            const QJsonObject urgent = notes::catchUpUrgentSoFar(soFar, lines);
+            if (urgent.isEmpty())
+                return;
+            urgentSent = true;
+            QJsonObject event = urgent;
+            event["type"] = "urgent";
+            emitEvent(event);
+        };
         const QJsonObject raw = model.generate(notes::catchUpSystemPrompt(), notes::catchUpUserPrompt(lines),
-                                               notes::catchUpGrammar(), 400,
+                                               notes::catchUpGrammar(), 300,
                                                [](double f) { progress(f, "Catching up"); }, &error);
+        model.onText = nullptr;
         if (g_abort) {
             emitEvent({{"type", "cancelled"}});
             return 3;
         }
         if (raw.isEmpty())
             fail(error);
-        result = notes::validateCatchUp(raw, int(lines.size()));
+        result = notes::validateCatchUp(raw, lines);
     } else {
         const QJsonObject raw = model.generate(notes::liveAskSystemPrompt(),
                                                notes::liveAskUserPrompt(question, lines), notes::askGrammar(), 400,

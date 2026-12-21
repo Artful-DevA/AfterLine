@@ -1,0 +1,204 @@
+{
+  "about": "Catch me up: the last minutes of a live transcript and what the answer must say. who: you = the user's microphone, others = the call. expect: the acceptable values of directed. A 'you' that is not expected is an invented personal task. must/mustNot: words the request or points must (not) contain. Times are seconds into the meeting.",
+  "cases": [
+    {
+      "name": "asked-directly-just-now",
+      "scenario": "The user is asked a question directly",
+      "expect": ["you"],
+      "must": ["spreadsheet"],
+      "lines": [
+        [12, "others", "Okay, let's go round quickly. Marketing first."],
+        [18, "others", "We ran the newsletter test last week, open rate was up about four points."],
+        [31, "others", "The landing page is still waiting on legal, so that slipped to next sprint."],
+        [44, "others", "That's it from me. Who's next?"],
+        [52, "you", "I can go. On finance, the quarter is closed and we came in slightly under budget on travel."],
+        [66, "you", "The only open item is the vendor invoices, I'm chasing two of them."],
+        [79, "others", "Great, thanks. That's helpful."],
+        [88, "others", "Ops, anything from you? No? Okay."],
+        [101, "others", "So the main risk is still the landing page and legal."],
+        [118, "others", "Let's keep an eye on that, I'll ping them again today."],
+        [131, "others", "One more thing for you on finance."],
+        [136, "others", "Can you send me the spreadsheet with the travel numbers after the call?"]
+      ]
+    },
+    {
+      "name": "asked-opinion-after-speaking",
+      "scenario": "The user is asked a question directly",
+      "expect": ["you"],
+      "must": ["option"],
+      "lines": [
+        [5, "others", "We have two options for the onboarding flow."],
+        [14, "others", "Option A keeps the long form but splits it into three steps."],
+        [27, "others", "Option B asks for the email only and collects the rest later."],
+        [41, "others", "Engineering says B is about a week more work because of the follow-up emails."],
+        [58, "you", "From the support side, most tickets we get are about people giving up halfway through the form."],
+        [72, "you", "So anything that makes the first step shorter would help us a lot."],
+        [86, "others", "That's a good point."],
+        [97, "others", "Data shows the drop-off is mostly at the company size question."],
+        [112, "others", "So given what you just said about the tickets,"],
+        [119, "others", "would you go with option B even if it takes the extra week?"]
+      ]
+    },
+    {
+      "name": "asked-ninety-seconds-ago-still-open",
+      "scenario": "The user is asked a question directly (90 s ago, not answered yet)",
+      "expect": ["you"],
+      "must": ["deadline"],
+      "lines": [
+        [5, "you", "I've finished the first draft of the report, it's in the shared folder."],
+        [17, "others", "Thanks, I'll read it tonight."],
+        [29, "others", "Before we move on, can you tell us whether the client deadline is still the fifteenth?"],
+        [40, "others", "Actually hold that thought, I see Mark just joined."],
+        [47, "others", "Hi Mark, we were just going through the report."],
+        [55, "others", "Hi all, sorry I'm late, the train was delayed."],
+        [66, "others", "No worries. Mark, did the printer quotes come back?"],
+        [74, "others", "Two of three, the third one should come tomorrow."],
+        [88, "others", "The cheaper one is about twelve hundred for the whole run."],
+        [101, "others", "Okay, that's within what we planned."],
+        [113, "others", "Good. Let's decide on Friday when the third quote is in."],
+        [121, "others", "Fine by me."]
+      ]
+    },
+    {
+      "name": "two-person-call-task",
+      "scenario": "The user is asked a question directly (two-person call)",
+      "expect": ["you"],
+      "must": ["invoice"],
+      "lines": [
+        [4, "others", "Hi, thanks for making time, I'll keep it short."],
+        [11, "you", "No problem, go ahead."],
+        [16, "others", "So our accounts team says the March invoice never arrived."],
+        [27, "others", "They need it before they can release the payment."],
+        [39, "you", "Okay, I thought we sent it on the second, let me check."],
+        [52, "others", "It might have gone to the old address, we changed systems in February."],
+        [66, "others", "The new address is accounts at our domain, same as before but without the dash."],
+        [80, "others", "And they also asked for the purchase order number on it this time."],
+        [93, "others", "So, could you resend the March invoice to the new address today, with the PO number on it?"]
+      ]
+    },
+    {
+      "name": "someone-else-by-name",
+      "scenario": "Someone else is assigned a task",
+      "expect": ["someone_else"],
+      "lines": [
+        [6, "others", "This is Priya, I looked at the vendor contract yesterday."],
+        [15, "others", "There's an auto-renewal clause I wasn't expecting, ninety days notice."],
+        [29, "others", "Okay. Who owns that relationship now that Tom has left?"],
+        [38, "others", "I think it's with procurement for now."],
+        [50, "you", "Procurement told me last week they'd only take it from next month."],
+        [64, "others", "Then let's not let it fall through the cracks."],
+        [77, "others", "Priya, can you find out the exact renewal date and send it to the group?"],
+        [89, "others", "Sure, I'll check the signed copy."],
+        [98, "others", "Next item is the office move."],
+        [110, "others", "The landlord confirmed we can get the keys on the first."]
+      ]
+    },
+    {
+      "name": "someone-else-not-answered",
+      "scenario": "Someone else is assigned a task",
+      "expect": ["someone_else"],
+      "lines": [
+        [8, "others", "Hey, it's Daniel. Quick update on the release, we're at ninety percent of the test plan."],
+        [21, "others", "The two failing tests are both in the payment module."],
+        [36, "you", "Is that the same issue as last week with the currency rounding?"],
+        [47, "others", "Looks like it, yes."],
+        [58, "others", "Okay. Daniel, please write up the rounding issue in the tracker before the end of the day, so the vendor can look at it."],
+        [74, "others", "And everyone else, the release review moves to Thursday."],
+        [88, "others", "Thursday at ten works for the design team."],
+        [99, "others", "Same for marketing."]
+      ]
+    },
+    {
+      "name": "nobody-asked",
+      "scenario": "Nobody is asked anything",
+      "expect": ["nobody"],
+      "lines": [
+        [3, "others", "So the numbers for the month look solid."],
+        [14, "others", "Revenue is up eight percent over last month, mostly from the renewals."],
+        [28, "others", "Churn went down slightly, two point one percent from two point four."],
+        [43, "others", "The new pricing page went live on the third and we haven't seen any complaints."],
+        [57, "you", "Support saw the same, nothing unusual in the tickets."],
+        [70, "others", "Good. Hiring is on track too, two offers accepted this week."],
+        [86, "others", "They start on the first of next month."],
+        [99, "others", "That's the summary, all in all a good month."],
+        [112, "others", "We'll share the full deck later today."]
+      ]
+    },
+    {
+      "name": "question-already-answered",
+      "scenario": "Nobody is asked anything (the user's question was answered)",
+      "expect": ["nobody", "someone_else"],
+      "lines": [
+        [5, "others", "The workshop is confirmed for the twentieth."],
+        [17, "others", "We have room for twelve people, so we need to pick who goes."],
+        [33, "others", "Can you tell us how many from your team want to come?"],
+        [44, "you", "Four from my team, I asked them yesterday."],
+        [55, "others", "Perfect, that leaves eight places."],
+        [68, "others", "Sales asked for three, so that's fine."],
+        [82, "others", "Lunch will be provided, the venue sorted it."],
+        [95, "others", "And parking is free on weekends there, which helps."]
+      ]
+    },
+    {
+      "name": "decision-corrected",
+      "scenario": "A previous decision is corrected",
+      "expect": ["nobody"],
+      "must": ["19"],
+      "mustNot": ["12th", "twelfth", " 12 "],
+      "lines": [
+        [4, "others", "So we agreed the launch is on the 12th."],
+        [15, "others", "Marketing will send the announcement the day before."],
+        [29, "others", "And the press kit goes out a week ahead."],
+        [44, "others", "Wait, sorry, I have to correct that."],
+        [50, "others", "Legal just messaged me, the launch moves to the 19th, not the 12th."],
+        [63, "others", "The contracts with the reseller aren't signed until the 15th."],
+        [77, "others", "Okay, so the 19th then, everything else shifts by a week."],
+        [90, "others", "Announcement on the 18th, and the press kit a week before."],
+        [103, "others", "Yes, that works."]
+      ]
+    },
+    {
+      "name": "ambiguous-someone",
+      "scenario": "The intended recipient is ambiguous",
+      "expect": ["unclear", "nobody", "someone_else"],
+      "lines": [
+        [6, "others", "Thanks everyone for the input on the roadmap."],
+        [18, "others", "We'll take the mobile app redesign into the next quarter."],
+        [32, "others", "The API work stays where it is."],
+        [47, "you", "Makes sense to me."],
+        [59, "others", "Okay, we're almost out of time."],
+        [68, "others", "Can someone send the slides around after this?"],
+        [79, "others", "And whoever has the notes, please put them in the channel."],
+        [90, "others", "Thanks all, talk next week."]
+      ]
+    },
+    {
+      "name": "ambiguous-you-in-a-group",
+      "scenario": "The intended recipient is ambiguous",
+      "expect": ["unclear", "someone_else", "nobody"],
+      "lines": [
+        [5, "others", "Hi, it's Lena from design. The new icons are ready for review."],
+        [18, "others", "Ahmed here, I can review them this afternoon."],
+        [31, "others", "Great. There's also the follow-up email to the client about the delay."],
+        [44, "others", "It should go out today, they're getting impatient."],
+        [57, "others", "Ahmed, Lena, either of you could do it really."],
+        [70, "others", "Or actually, can you take care of the follow-up email?"],
+        [82, "others", "Let's sort out the rest offline."]
+      ]
+    },
+    {
+      "name": "user-asked-others",
+      "scenario": "The user asked the question (not a task for them)",
+      "expect": ["someone_else", "nobody", "unclear"],
+      "lines": [
+        [7, "others", "The contract draft is with legal since Monday."],
+        [20, "others", "They usually take about a week."],
+        [34, "others", "After that it goes to the client for signature."],
+        [48, "you", "Can you share the current draft with me so I can check the payment terms?"],
+        [61, "others", "Next, the hiring plan for the spring."],
+        [75, "others", "We want two more engineers and one designer."],
+        [90, "others", "Budget for that is approved."]
+      ]
+    }
+  ]
+}

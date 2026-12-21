@@ -97,7 +97,15 @@ QString liveAskSystemPrompt();
 QString liveAskUserPrompt(const QString &question, const QJsonArray &lines);
 // {now, asked_you, your_move, points:[{text, sources}]}: sources checked
 // against the line count; empty fields mean "nothing".
-QJsonObject validateCatchUp(const QJsonObject &raw, int lineCount);
+// Catch me up: {directed: you|someone_else|unclear|nobody, request,
+// your_move, asked_you, and with a request its line, quote and start; now,
+// points}. A request counts as the user's only with a line said by someone
+// else; your_move only then.
+QJsonObject validateCatchUp(const QJsonObject &raw, const QJsonArray &lines);
+QJsonObject validateCatchUpUrgent(const QJsonObject &raw, const QJsonArray &lines);
+// While the answer is being written: the urgent part, validated, once it is
+// complete (empty before).
+QJsonObject catchUpUrgentSoFar(const QByteArray &partial, const QJsonArray &lines);
 
 // Filing a meeting into one of the person's folders, from its notes.
 QString classifyGrammar(const QStringList &folders);
