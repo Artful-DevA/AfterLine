@@ -719,10 +719,28 @@ static bool isRestatement(const QJsonObject &p, const QJsonArray &list)
     return false;
 }
 
+// The words of four letters or more a fact is about.
+static QSet<QString> contentWords(const QJsonObject &fact)
+{
+    static const QSet<QString> common{"that", "this", "with", "from", "will", "have", "been", "they", "their",
+                                      "about", "there", "would", "should", "could", "also", "into", "than",
+                                      "then", "them", "were", "what", "when", "which", "some", "more"};
+    static const QRegularExpression word(R"(\b\w{4,}\b)");
+    QSet<QString> words;
+    const QString text = fact["text"].toString() + ' ' + fact["task"].toString() + ' ' + fact["date"].toString();
+    for (auto it = word.globalMatch(text.toLower()); it.hasNext();) {
+        const QString w = it.next().captured(0);
+        if (!common.contains(w))
+            words.insert(w.left(5));  // "moved" and "moves" alike
+    }
+    return words;
+}
+
 // "byref": lists of fact ids become the usual points, each fact in its own
 // words. A fact a later one changed is left out; the later fact stands in
 // its place when it is not listed itself. Only a fact from before its
-// replacement counts as changed.
+// replacement, and about the same thing (a word in common), counts as
+// changed.
 static QJsonObject expandReferences(QJsonObject raw, const QHash<QString, QJsonObject> &refs)
 {
     if (!raw.contains("changed"))
@@ -731,7 +749,8 @@ static QJsonObject expandReferences(QJsonObject raw, const QHash<QString, QJsonO
     for (const auto c : raw["changed"].toArray()) {
         const QString old = c.toObject()["old"].toString(), now = c.toObject()["new"].toString();
         if (old == now || !refs.contains(old) || !refs.contains(now)
-            || refs[old]["start"].toDouble(-1) > refs[now]["start"].toDouble(-1))
+            || refs[old]["start"].toDouble(-1) > refs[now]["start"].toDouble(-1)
+            || !contentWords(refs[old]).intersects(contentWords(refs[now])))
             continue;
         replacedBy.insert(old, now);
     }

@@ -319,20 +319,23 @@ private Q_SLOTS:
         QCOMPARE(idy["essentials"].toArray()[1].toObject()["text"].toString(), QString("Fix the typo in the header"));
         // By reference: each fact in its own words. A fact a later one
         // changed is left out, the later fact standing in its place once;
-        // a "change" back in time is not believed.
+        // a "change" back in time, or to a fact about something else, is
+        // not believed.
         QHash<QString, QJsonObject> plan{
             {"K1", QJsonObject{{"text", "Release on March 12th."}, {"sources", QJsonArray{2}}, {"start", 10.0}}},
             {"K2", QJsonObject{{"text", "Press kit ready for the 12th."}, {"sources", QJsonArray{3}}, {"start", 15.0}}},
             {"K3", QJsonObject{{"text", "Release moves to March 26th."}, {"sources", QJsonArray{11}}, {"start", 60.0}}},
             {"K4", QJsonObject{{"text", "Budget stays at 18,000 euros."}, {"sources", QJsonArray{14}}, {"start", 80.0}}},
-            {"D1", QJsonObject{{"text", "Press kit moves to the 26th."}, {"sources", QJsonArray{12}}, {"start", 65.0}}}};
+            {"D1", QJsonObject{{"text", "Press kit moves to the 26th."}, {"sources", QJsonArray{12}}, {"start", 65.0}}},
+            {"T1", QJsonObject{{"date", "next week"}, {"text", "Security review call."}, {"sources", QJsonArray{15}}, {"start", 90.0}}}};
         const QJsonObject byref = notes::validateSynthesis(
             QJsonObject{{"gist", "A planning call."},
                         {"essentials", QJsonArray{"K1", "K3", "K4"}},
                         {"themes", QJsonArray{QJsonObject{{"heading", "Launch"}, {"facts", QJsonArray{"K1", "K2", "K4"}}}}},
                         {"changed", QJsonArray{QJsonObject{{"old", "K1"}, {"new", "K3"}},
                                                QJsonObject{{"old", "K2"}, {"new", "D1"}},
-                                               QJsonObject{{"old", "K4"}, {"new", "K1"}}}}},
+                                               QJsonObject{{"old", "K4"}, {"new", "K1"}},
+                                               QJsonObject{{"old", "K4"}, {"new", "T1"}}}}},
             plan);
         auto texts = [](const QJsonArray &points) {
             QStringList t;
