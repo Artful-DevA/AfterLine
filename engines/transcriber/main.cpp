@@ -537,6 +537,7 @@ struct LiveTrack {
     // Passages where even a second try came back with invented text: done
     // again, carefully, after Stop.
     std::vector<std::pair<double, double>> redo;
+    double available = 0;  // seconds recorded, when last looked
 };
 
 // Extends a track's loudness record to what has been written so far.
@@ -704,6 +705,7 @@ int runLive(whisper_context *ctx, whisper_vad_context *vad, whisper_full_params 
             if (!info.valid)
                 continue;
             const double available = info.seconds();
+            lt.available = available;
             if (available - lt.done < 2.0)
                 continue;
             const double span = std::min(available - lt.done, kLiveMaxRead);
@@ -843,6 +845,12 @@ int runLive(whisper_context *ctx, whisper_vad_context *vad, whisper_full_params 
                 lt.recent.erase(lt.recent.begin());
             }
         }
+        // How far the transcript is behind the recording: shown with Catch
+        // me up, which only knows what has been transcribed.
+        double behind = 0;
+        for (const auto &lt : live)
+            behind = std::max(behind, lt.available - lt.done);
+        emitEvent({{"type", "behind"}, {"seconds", std::round(behind * 10) / 10}});
     }
     savePartial();
     return 0;

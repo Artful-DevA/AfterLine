@@ -53,6 +53,8 @@ public:
 
 Q_SIGNALS:
     void seekRequested(double seconds);
+    // A line was clicked: move the player there, playing only if it was.
+    void moveRequested(double seconds);
     void changed();
 
 private:

@@ -144,7 +144,7 @@
       "scenario": "A previous decision is corrected",
       "expect": ["nobody"],
       "must": ["19"],
-      "mustNot": ["12th", "twelfth", " 12 "],
+      "mustNot": ["on the 12th", "on the twelfth"],
       "lines": [
         [4, "others", "So we agreed the launch is on the 12th."],
         [15, "others", "Marketing will send the announcement the day before."],

@@ -680,6 +680,39 @@ private Q_SLOTS:
         QCOMPARE(check({{"directed", "everyone"}, {"line", 1}})["directed"].toString(), QString("nobody"));
     }
 
+    // A point with a number its lines do not say (here a date worked out
+    // from "a week before the 18th") shows those lines word for word.
+    void catchUpQuotesNumbersItCannotBackUp()
+    {
+        const QJsonArray lines{
+            QJsonObject{{"start", 50.0}, {"source", "computer"}, {"text", "The launch moves to the 19th, not the 12th."}},
+            QJsonObject{{"start", 90.0}, {"source", "computer"}, {"text", "Announcement on the 18th, and the press kit a week before."}},
+            QJsonObject{{"start", 95.0}, {"source", "computer"}, {"text", "The cheaper one is about twelve hundred for the whole run."}},
+            QJsonObject{{"start", 99.0}, {"source", "computer"}, {"text", "We need two thousand and five copies, 3.5 percent spare."}}};
+        auto point = [](const QString &text, int line) {
+            return QJsonObject{{"text", text}, {"sources", QJsonArray{line}}};
+        };
+        const QJsonArray kept =
+            notes::validateCatchUp({{"directed", "nobody"},
+                                    {"points", QJsonArray{point("Press kit on the 11th, announcement on the 18th.", 2),
+                                                          point("The cheaper option costs $1,200.", 3),
+                                                          point("They need 2005 copies and 3.5% spare.", 4)}}},
+                                   lines)["points"]
+                .toArray();
+        QCOMPARE(kept.size(), 3);
+        QCOMPARE(kept[0].toObject()["text"].toString(), QString("Announcement on the 18th, and the press kit a week before."));
+        QVERIFY(kept[0].toObject()["quoted"].toBool());
+        // Numbers said in words, or as they were said, are kept as written.
+        QCOMPARE(kept[1].toObject()["text"].toString(), QString("The cheaper option costs $1,200."));
+        QVERIFY(!kept[1].toObject().contains("quoted"));
+        QVERIFY(!kept[2].toObject().contains("quoted"));
+        // Only the lines it cites count: the 12th is said, but not in line 2.
+        const QJsonObject r = notes::validateCatchUp(
+            {{"points", QJsonArray{point("Press kit on the 12th.", 2), point("Launch on the 19th.", 1)}}}, lines);
+        QVERIFY(r["points"].toArray()[0].toObject()["quoted"].toBool());
+        QVERIFY(!r["points"].toArray()[1].toObject().contains("quoted"));
+    }
+
     // The urgent part is shown as soon as it is written, before the rest.
     void catchUpUrgentPartArrivesFirst()
     {

@@ -324,6 +324,8 @@ MeetingView::MeetingView(AppContext ctx, QWidget *parent) : QWidget(parent), m_c
     connect(m_audio, &AudioView::showFilesRequested, this,
             [this] { QDesktopServices::openUrl(QUrl::fromLocalFile(m_meeting.dir)); });
     connect(m_transcript, &TranscriptView::seekRequested, this, [this](double t) { seek(t); });
+    connect(m_transcript, &TranscriptView::moveRequested, this,
+            [this](double t) { seek(t, m_player->playing()); });
     connect(m_transcript, &TranscriptView::changed, this, [this] {
         m_ctx.store->reindex(m_meeting.id);
     });

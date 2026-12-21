@@ -1012,6 +1012,77 @@ QString meaningful(const QString &v)
                                             QRegularExpression::CaseInsensitiveOption);
     return nothing.match(t).hasMatch() ? QString() : t;
 }
+
+// The numbers in a text, written as digits ("1,200", "12th") or as English
+// words ("twelve hundred", "the twelfth"), as plain digits ("1200", "12").
+QSet<QString> numbersIn(const QString &text, bool claims)
+{
+    QSet<QString> out;
+    static const QRegularExpression digits(R"(\d[\d,]*(?:\.\d+)?)");
+    for (auto it = digits.globalMatch(text); it.hasNext();) {
+        QString n = it.next().captured();
+        n.remove(',');
+        while (n.endsWith('.'))
+            n.chop(1);
+        out.insert(n);
+    }
+    static const QHash<QString, int> small = [] {
+        QHash<QString, int> h;
+        const char *units[] = {"zero",    "one",     "two",       "three",    "four",     "five",    "six",
+                               "seven",   "eight",   "nine",      "ten",      "eleven",   "twelve",  "thirteen",
+                               "fourteen", "fifteen", "sixteen",  "seventeen", "eighteen", "nineteen"};
+        const char *ordinals[] = {"",          "first",      "second",      "third",      "fourth",
+                                  "fifth",     "sixth",      "seventh",     "eighth",     "ninth",
+                                  "tenth",     "eleventh",   "twelfth",     "thirteenth", "fourteenth",
+                                  "fifteenth", "sixteenth",  "seventeenth", "eighteenth", "nineteenth"};
+        for (int i = 0; i < 20; ++i) {
+            h.insert(units[i], i);
+            if (i)
+                h.insert(ordinals[i], i);
+        }
+        const char *tens[] = {"twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"};
+        const char *tenths[] = {"twentieth", "thirtieth", "fortieth", "fiftieth",
+                                "sixtieth",  "seventieth", "eightieth", "ninetieth"};
+        for (int i = 0; i < 8; ++i) {
+            h.insert(tens[i], 20 + 10 * i);
+            h.insert(tenths[i], 20 + 10 * i);
+        }
+        return h;
+    }();
+    static const QHash<QString, qint64> scales{{"hundred", 100}, {"hundredth", 100}, {"thousand", 1000},
+                                               {"thousandth", 1000}, {"million", 1000000}, {"billion", 1000000000}};
+    static const QRegularExpression word(R"([a-z]+)");
+    qint64 total = 0, current = 0;
+    bool inNumber = false;
+    auto flush = [&] {
+        if (inNumber)
+            out.insert(QString::number(total + current));
+        total = current = 0;
+        inNumber = false;
+    };
+    for (auto it = word.globalMatch(text.toLower()); it.hasNext();) {
+        const QString w = it.next().captured();
+        if (small.contains(w)) {
+            // "one" is as often a pronoun as a number; it is not checked as a claim.
+            if (claims && w == "one" && !inNumber)
+                continue;
+            current += small[w];
+            inNumber = true;
+        } else if (scales.contains(w)) {
+            const qint64 scale = scales[w];
+            current = (current ? current : 1) * scale;
+            if (scale >= 1000) {
+                total += current;
+                current = 0;
+            }
+            inNumber = true;
+        } else if (!(w == "and" && inNumber)) {
+            flush();
+        }
+    }
+    flush();
+    return out;
+}
 }  // namespace
 
 QJsonObject validateCatchUpUrgent(const QJsonObject &raw, const QJsonArray &lines)
@@ -1078,8 +1149,21 @@ QJsonObject validateCatchUp(const QJsonObject &raw, const QJsonArray &lines)
         const QJsonObject p = v.toObject();
         const QString text = p["text"].toString().trimmed();
         const QJsonArray sources = validSources(p["sources"].toArray());
-        if (!text.isEmpty() && !sources.isEmpty() && points.size() < 3)
+        if (text.isEmpty() || sources.isEmpty() || points.size() >= 3)
+            continue;
+        // A number the lines it cites do not say (a date worked out, a sum)
+        // is not shown: the lines themselves are, word for word.
+        QStringList said;
+        for (const auto n : sources)
+            said << lines[n.toInt() - 1].toObject()["text"].toString().simplified();
+        const QSet<QString> backed = numbersIn(said.join(' '), false);
+        bool supported = true;
+        for (const QString &n : numbersIn(text, true))
+            supported = supported && backed.contains(n);
+        if (supported)
             points.append(QJsonObject{{"text", text}, {"sources", sources}});
+        else
+            points.append(QJsonObject{{"text", said.join(" … ")}, {"sources", sources}, {"quoted", true}});
     }
     QJsonObject out = validateCatchUpUrgent(raw, lines);
     out["now"] = meaningful(raw["now"].toString());

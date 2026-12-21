@@ -238,9 +238,13 @@ public:
     bool editorEvent(QEvent *ev, QAbstractItemModel *model, const QStyleOptionViewItem &opt,
                      const QModelIndex &idx) override
     {
-        // A click on the timestamp plays from there.
+        // A click on the timestamp plays from there; a click anywhere else on
+        // the line moves the player there without starting it, so a double
+        // click (to correct the line) does not start playback.
         if (ev->type() == QEvent::MouseButtonRelease) {
             auto *me = static_cast<QMouseEvent *>(ev);
+            if (me->button() != Qt::LeftButton)
+                return QStyledItemDelegate::editorEvent(ev, model, opt, idx);
             const QFontMetrics hm(headerFont(opt.font));
             const QRect head = timeRect(opt.rect, hm, idx.data(TranscriptModel::StartRole).toDouble(),
                                         idx.data(TranscriptModel::ContinuesRole).toBool());
@@ -248,10 +252,13 @@ public:
                 Q_EMIT timeClicked(idx.data(TranscriptModel::StartRole).toDouble());
                 return true;
             }
+            if (onLine)
+                onLine(idx.data(TranscriptModel::StartRole).toDouble());
         }
         return QStyledItemDelegate::editorEvent(ev, model, opt, idx);
     }
     std::function<void(double)> onTime;
+    std::function<void(double)> onLine;
     void timeClicked(double t) const
     {
         if (onTime)
@@ -305,6 +312,7 @@ TranscriptView::TranscriptView(QWidget *parent) : QWidget(parent)
     m_list->setModel(m_model);
     auto *delegate = new Delegate(m_list);
     delegate->onTime = [this](double t) { Q_EMIT seekRequested(t); };
+    delegate->onLine = [this](double t) { Q_EMIT moveRequested(t); };
     m_list->setItemDelegate(delegate);
     m_list->setResizeMode(QListView::Adjust);
     m_list->setUniformItemSizes(false);

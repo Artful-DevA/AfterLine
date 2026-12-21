@@ -7,6 +7,7 @@
 // the recording is checked before the transcript is complete.
 #pragma once
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QPointer>
 #include <QProcess>
@@ -37,6 +38,9 @@ public:
     bool ready() const { return m_ready; }
     QString meetingId() const { return m_meetingId; }
     const QVector<LiveLine> &lines() const { return m_lines; }
+    // Seconds of the recording not in the transcript yet (the sentence being
+    // spoken, and any backlog); -1 when not known.
+    double behindSeconds() const;
 
 Q_SIGNALS:
     void lineAdded(const afterline::LiveLine &line);
@@ -53,6 +57,8 @@ private:
     QString m_meetingId, m_error;
     QVector<LiveLine> m_lines;
     bool m_ready = false;
+    double m_behind = -1;  // as last reported
+    QElapsedTimer m_behindAt;
 };
 
 }  // namespace afterline

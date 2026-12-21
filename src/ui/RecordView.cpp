@@ -11,6 +11,8 @@
 #include "ui/Theme.h"
 #include "ui/Widgets.h"
 
+#include <cmath>
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QGridLayout>
@@ -634,7 +636,13 @@ void RecordView::askCatchUp(const QString &question)
     if (!m_catchUpQuestion) {
         // The newest lines straight away, while the rest is worked out.
         const QString muted = Theme::hex(Token::Muted);
-        m_catchUpLatest = QString("<p style='margin:8px 0 4px 0; color:%1'>%2</p>").arg(muted, tr("Latest conversation"));
+        // What the transcript has not caught up with is not in the answer either.
+        const double behind = m_ctx.live->behindSeconds();
+        const QString freshness =
+            behind >= 5 ? " · " + tr("transcript about %1 s behind").arg(std::lround(behind))
+                        : QString();
+        m_catchUpLatest = QString("<p style='margin:8px 0 4px 0; color:%1'>%2%3</p>")
+                              .arg(muted, tr("Latest conversation"), freshness);
         for (qsizetype i = std::max<qsizetype>(0, picked.size() - 3); i < picked.size(); ++i) {
             const LiveLine &l = picked[i];
             const QString color =
@@ -711,8 +719,7 @@ QString RecordView::catchUpUrgentHtml(const QJsonObject &urgent) const
                source;
     // The model can miss a request, so this never says there was none.
     return para(QString("<span style='color:%1'>%2</span>")
-                    .arg(muted, tr("No direct request identified in the last %n second(s).", nullptr,
-                                   int(kCatchUpSeconds))));
+                    .arg(muted, tr("No direct request identified in the last %1 seconds.").arg(int(kCatchUpSeconds))));
 }
 
 void RecordView::showCatchUpUrgent(const QString &requestId, const QJsonObject &urgent)
@@ -770,7 +777,11 @@ void RecordView::showCatchUpAnswer(const QString &requestId, const QJsonObject &
             html += "<ul style='margin:0 0 0 -24px'>";
             for (const auto v : points) {
                 const QJsonObject p = v.toObject();
-                html += "<li>" + p["text"].toString().toHtmlEscaped() + times(p["sources"].toArray()) + "</li>";
+                // Word for word from the transcript when a number in the
+                // summary could not be checked against it.
+                const QString text = p["quoted"].toBool() ? "“" + p["text"].toString().toHtmlEscaped() + "”"
+                                                          : p["text"].toString().toHtmlEscaped();
+                html += "<li>" + text + times(p["sources"].toArray()) + "</li>";
             }
             html += "</ul>";
         }

@@ -8,6 +8,8 @@
 #include "audio/Recorder.h"
 #include "core/Paths.h"
 
+#include <algorithm>
+
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -44,6 +46,7 @@ void LiveTranscriber::start(const QString &meetingId)
     m_lines.clear();
     m_meetingId = meetingId;
     m_ready = false;
+    m_behind = -1;
     if (!unavailableReason().isEmpty()) {
         Q_EMIT stateChanged();
         return;
@@ -105,6 +108,15 @@ void LiveTranscriber::start(const QString &meetingId)
     Q_EMIT stateChanged();
 }
 
+double LiveTranscriber::behindSeconds() const
+{
+    if (m_behind < 0 || !m_proc)
+        return -1;
+    // Reported about every 1.5 s, or after each sentence when there is a
+    // backlog: past that, the recording has moved on without it.
+    return m_behind + std::max(0.0, m_behindAt.elapsed() / 1000.0 - 2.0);
+}
+
 void LiveTranscriber::stop()
 {
     if (!m_proc)
@@ -164,6 +176,9 @@ void LiveTranscriber::onLine(const QByteArray &line)
                       m_lines.end());
         if (m_lines.size() != before)
             Q_EMIT linesChanged();
+    } else if (type == "behind") {
+        m_behind = e["seconds"].toDouble();
+        m_behindAt.start();
     } else if (type == "partial") {
         Q_EMIT partial(e["source"].toString(), e["text"].toString());
     }

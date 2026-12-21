@@ -83,10 +83,11 @@ def env_with(invent):
 
 def run_live(args, opus, output, until_stop, invent=None):
     """Live transcription of the finished file until it has saved the first
-    sentence, then stopped by `until_stop(process)`."""
+    sentence, then stopped by `until_stop(process)`. Returns its events."""
+    events = tempfile.TemporaryFile(mode="w+")
     p = subprocess.Popen([args.transcriber, "--live", "--model", args.model, "--vad", args.vad, "--language", "en",
                           "--threads", "1", "--output", output, "--track", "computer=" + opus],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env_with(invent))
+                         stdout=events, stderr=subprocess.DEVNULL, env=env_with(invent))
     deadline = time.time() + 180
     while time.time() < deadline:
         s = saved(output)
@@ -95,6 +96,14 @@ def run_live(args, opus, output, until_stop, invent=None):
         time.sleep(0.5)
     until_stop(p)
     p.wait(timeout=30)
+    events.seek(0)
+    out = []
+    for line in events:
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            pass
+    return out
 
 
 def finish(args, opus, output, invent=None):
@@ -148,7 +157,10 @@ def main():
 
     # 1. Stop pressed mid-sentence (the app asks the engine to stop).
     fresh()
-    run_live(args, opus, OUTPUT, lambda p: p.terminate())
+    events = run_live(args, opus, OUTPUT, lambda p: p.terminate())
+    behind = [e["seconds"] for e in events if e.get("type") == "behind"]
+    check(bool(behind) and all(0 <= b <= seconds for b in behind),
+          f"live says how far behind the recording it is ({len(behind)} reports, last {behind[-1] if behind else '-'} s)")
     s = saved(OUTPUT) or {}
     at = s.get("position", {}).get("computer", 0)
     check(s.get("live") is True and 10 < at < seconds - 3,
