@@ -17,6 +17,9 @@ then the same sentence cut off halfway, as if Stop was pressed mid-sentence.
   4. Saved work that does not fit (damaged, beyond the end of the recording,
      another model): the whole recording is transcribed from the start.
   5. Saved work that stops partway: only the gap after it is transcribed.
+  6. Text dropped as invented (forced with AFTERLINE_TEST_INVENT): its audio
+     is transcribed again, never just skipped; a passage still unclear after
+     every try is reported in the transcript, and the retries end.
 
     python3 tests/live_check.py --transcriber eng/stage/afterline-transcriber \\
         --model models/ggml-base-q5_1.bin --vad models/ggml-silero-v6.2.0.bin \\
@@ -70,12 +73,20 @@ def saved(output):
         return None
 
 
-def run_live(args, opus, output, until_stop):
+def env_with(invent):
+    env = dict(os.environ)
+    env.pop("AFTERLINE_TEST_INVENT", None)
+    if invent:
+        env["AFTERLINE_TEST_INVENT"] = invent
+    return env
+
+
+def run_live(args, opus, output, until_stop, invent=None):
     """Live transcription of the finished file until it has saved the first
     sentence, then stopped by `until_stop(process)`."""
     p = subprocess.Popen([args.transcriber, "--live", "--model", args.model, "--vad", args.vad, "--language", "en",
                           "--threads", "1", "--output", output, "--track", "computer=" + opus],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env_with(invent))
     deadline = time.time() + 180
     while time.time() < deadline:
         s = saved(output)
@@ -86,10 +97,10 @@ def run_live(args, opus, output, until_stop):
     p.wait(timeout=30)
 
 
-def finish(args, opus, output):
+def finish(args, opus, output, invent=None):
     r = subprocess.run([args.transcriber, "--model", args.model, "--vad", args.vad, "--language", "en", "--resume",
                         "--output", output, "--track", "computer=" + opus],
-                       capture_output=True, text=True, timeout=600)
+                       capture_output=True, text=True, timeout=600, env=env_with(invent))
     if r.returncode != 0:
         print(r.stderr)
         return None
@@ -198,6 +209,43 @@ def main():
         check("marker sentence from the live transcript" in text, "a gap: the saved sentences are kept")
         check(text.count("fellow americ") == 1 and all(s["start"] > 11 for s in t["segments"][1:]),
               "a gap: only the audio after the saved work was transcribed")
+
+    # 6a. Live drops its first sentence as invented: it recognises that
+    #     passage again, in two parts, and nothing is missing.
+    fresh()
+    run_live(args, opus, OUTPUT, lambda p: p.terminate(), invent="once")
+    s = saved(OUTPUT) or {}
+    check(not s.get("redo"), "invented once: live's second try recovered it (nothing left to redo)")
+    check_complete("invented once", finish(args, opus, OUTPUT), seconds, 10)
+
+    # 6b. Live drops everything: the passage is flagged, not counted as done,
+    #     and transcribed again after Stop.
+    fresh()
+    run_live(args, opus, OUTPUT, lambda p: p.terminate(), invent="always")
+    s = saved(OUTPUT) or {}
+    redo = s.get("redo", [])
+    check(len(redo) == 1 and redo[0]["start"] < 2 and redo[0]["end"] > 10 and not s.get("segments"),
+          f"invented every time live: the passage is flagged for redoing ({redo})")
+    flagged = open(OUTPUT + ".partial").read()
+    t = finish(args, opus, OUTPUT)
+    check_complete("invented every time live", t, seconds, 10)
+    check(t is not None and not t.get("uncertain"), "invented every time live: redone after Stop, nothing unclear")
+
+    # 6c. Invented on every try, after Stop too: the retries end, the
+    #     transcript is written with every second accounted for, and the
+    #     passages are reported, not hidden.
+    fresh()
+    with open(OUTPUT + ".partial", "w") as f:
+        f.write(flagged)
+    t = finish(args, opus, OUTPUT, invent="always")
+    check(t is not None, "invented on every try: the retries end and the transcript is written")
+    if t:
+        u = t.get("uncertain", [])
+        check(any(x["start"] < 2 and x["end"] > 10 for x in u), f"invented on every try: the passage is reported ({u})")
+        check(any("could not be transcribed reliably" in w for w in t.get("warnings", [])),
+              "invented on every try: with a warning in plain words")
+        cov = {c["source"]: c for c in t["coverage"]}["computer"]
+        check(abs(cov["seconds"] - seconds) < 0.2, "invented on every try: still every second accounted for")
 
     shutil.rmtree(folder, ignore_errors=True)
     print(f"\n{len(failures)} failed" if failures else "\nall passed")

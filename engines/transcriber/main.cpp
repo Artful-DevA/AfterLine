@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <map>
 
 #include <csignal>
@@ -309,6 +310,20 @@ Segment segmentFrom(const QJsonObject &o)
             o["language"].toString(), o["confidence"].toDouble()};
 }
 
+// A stretch of one track: to transcribe again, or that stayed unclear.
+struct Passage {
+    QString source;
+    double start, end;
+};
+
+QJsonArray passagesJson(const std::vector<Passage> &list)
+{
+    QJsonArray out;
+    for (const auto &p : list)
+        out.append(QJsonObject{{"source", p.source}, {"start", p.start}, {"end", p.end}});
+    return out;
+}
+
 struct ProgressState {
     double done = 0, total = 1, chunk = 0;
     QString stage;
@@ -322,12 +337,28 @@ void quietLog(ggml_log_level level, const char *text, void *)
         std::fputs(text, stderr);
 }
 
+// For testing what happens to audio whose text is dropped as invented:
+// AFTERLINE_TEST_INVENT=once treats the first sentence as invented, =always
+// every sentence.
+bool testInvented(const QString &sentence)
+{
+    static const QByteArray mode = qgetenv("AFTERLINE_TEST_INVENT");
+    static int left = mode == "once" ? 1 : mode == "always" ? -1 : 0;
+    if (left == 0 || sentence.isEmpty())
+        return false;
+    if (left > 0)
+        --left;
+    return true;
+}
+
 // Splits whisper's segments (often a whole 30 s window) into sentences with
 // their own start and end times, using token timestamps, so a click on a
-// transcript line lands on that sentence.
-void appendSentences(whisper_context *ctx, double offset, double limit, const QString &source,
-                     const QString &language, std::vector<Segment> &out, std::map<QString, int> &votes)
+// transcript line lands on that sentence. Returns how many sentences were
+// dropped as invented.
+int appendSentences(whisper_context *ctx, double offset, double limit, const QString &source,
+                    const QString &language, std::vector<Segment> &out, std::map<QString, int> &votes)
 {
+    int dropped = 0;
     const whisper_token eot = whisper_token_eot(ctx);
     const int n = whisper_full_n_segments(ctx);
     for (int i = 0; i < n; ++i) {
@@ -344,12 +375,14 @@ void appendSentences(whisper_context *ctx, double offset, double limit, const QS
             // it sometimes runs on past the end of a long window. (A short
             // "Yeah" a little past the end is real and kept.)
             const bool pastTheAudio = t0 >= 0 && d0 > limit + 1.5;
-            const bool invented = pastTheAudio || afterline::impossiblyFast(sentence, d1 - d0) ||
+            const bool invented = testInvented(sentence) || pastTheAudio || afterline::impossiblyFast(sentence, d1 - d0) ||
                                   (looped > 0 && (afterline::implausiblyFast(sentence, d1 - d0) ||
                                                   looped > 2 * int(sentence.split(' ', Qt::SkipEmptyParts).size())));
-            if (invented && !sentence.isEmpty())
+            if (invented && !sentence.isEmpty()) {
+                ++dropped;
                 std::fprintf(stderr, "transcriber: dropped %d words the recogniser invented at %.1f s\n",
                              int(sentence.split(' ', Qt::SkipEmptyParts).size()), d0);
+            }
             if (!isNoise(sentence, nsp) && t0 >= 0 && !invented) {
                 const double s0 = d0;
                 const double s1 = std::min(limit, std::max(s0, offset + t1 / 100.0));
@@ -382,6 +415,59 @@ void appendSentences(whisper_context *ctx, double offset, double limit, const QS
         }
         flush();
     }
+    return dropped;
+}
+
+// The quietest 400 ms in the middle third of a stretch of speech.
+size_t quietMiddle(const std::vector<float> &pcm)
+{
+    const size_t win = kRate * 2 / 5, hop = kRate / 10;
+    size_t best = pcm.size() / 2;
+    double lowest = 1e9;
+    for (size_t i = pcm.size() / 3; i + win <= pcm.size() * 2 / 3; i += hop)
+        if (const double e = rmsOf(pcm, i, i + win); e < lowest) {
+            lowest = e;
+            best = i + win / 2;
+        }
+    return best;
+}
+
+// One window of speech into sentences. When the recogniser invented text
+// (the guard dropped a sentence), the audio behind it was not transcribed:
+// the window is recognised once more in two halves, split at its quietest
+// moment, as inventions come from long windows. `unsure` is set when even
+// the halves had invented text. False when the recogniser failed.
+bool transcribeWindow(const std::function<bool(std::vector<float> &)> &run, whisper_context *const &ctx,
+                      const std::vector<float> &speech, double offset, const QString &source,
+                      std::vector<Segment> &out, std::map<QString, int> &votes, bool *unsure)
+{
+    auto once = [&](size_t from, size_t to, std::vector<Segment> &found, int &dropped) {
+        std::vector<float> piece(speech.begin() + long(from), speech.begin() + long(to));
+        if (!run(piece))
+            return false;
+        const QString detected = QString::fromLatin1(whisper_lang_str(whisper_full_lang_id(ctx)));
+        dropped += appendSentences(ctx, offset + double(from) / kRate, offset + double(to) / kRate, source, detected,
+                                   found, votes);
+        return true;
+    };
+    std::vector<Segment> found;
+    int dropped = 0;
+    if (!once(0, speech.size(), found, dropped))
+        return false;
+    if (dropped > 0 && speech.size() >= size_t(4 * kRate)) {
+        std::fprintf(stderr, "transcriber: recognising the passage at %.1f s again, in two parts\n", offset);
+        const size_t cut = quietMiddle(speech);
+        std::vector<Segment> again;
+        int droppedAgain = 0;
+        if (!once(0, cut, again, droppedAgain) || !once(cut, speech.size(), again, droppedAgain))
+            return false;
+        found = std::move(again);
+        dropped = droppedAgain;
+    }
+    out.insert(out.end(), found.begin(), found.end());
+    if (unsure)
+        *unsure = dropped > 0;
+    return true;
 }
 
 // Groups detected speech into windows of up to ~28 s (whisper's natural
@@ -448,6 +534,9 @@ struct LiveTrack {
     std::vector<Segment> kept;    // final: older than the echo check looks back
     std::vector<Segment> recent;  // the last minute: may still lose a line to the echo check
     std::vector<float> levels;  // 100 ms loudness, from the start: for the echo gate
+    // Passages where even a second try came back with invented text: done
+    // again, carefully, after Stop.
+    std::vector<std::pair<double, double>> redo;
 };
 
 // Extends a track's loudness record to what has been written so far.
@@ -506,7 +595,7 @@ int runLive(whisper_context *ctx, whisper_vad_context *vad, whisper_full_params 
 {
     std::vector<LiveTrack> live;
     for (const auto &t : tracks)
-        live.push_back({t, 0, {}, {}, {}});
+        live.push_back({t, 0, {}, {}, {}, {}});
     // Live restarted during the same recording (switched off and on): carry
     // on from the saved work instead of transcribing it again.
     if (!partialPath.isEmpty()) {
@@ -520,6 +609,9 @@ int runLive(whisper_context *ctx, whisper_vad_context *vad, whisper_full_params 
                     for (const auto v : o["segments"].toArray())
                         if (v.toObject()["source"].toString() == lt.track.source)
                             lt.kept.push_back(segmentFrom(v.toObject()));
+                    for (const auto v : o["redo"].toArray())
+                        if (v.toObject()["source"].toString() == lt.track.source)
+                            lt.redo.push_back({v.toObject()["start"].toDouble(), v.toObject()["end"].toDouble()});
                 }
             }
         }
@@ -532,17 +624,21 @@ int runLive(whisper_context *ctx, whisper_vad_context *vad, whisper_full_params 
             return;
         std::vector<Segment> all;
         QJsonObject pos;
+        QJsonArray redo;
         for (const auto &lt : live) {
             all.insert(all.end(), lt.kept.begin(), lt.kept.end());
             all.insert(all.end(), lt.recent.begin(), lt.recent.end());
             pos[lt.track.source] = lt.done;
+            for (const auto &r : lt.redo)
+                redo.append(QJsonObject{{"source", lt.track.source}, {"start", r.first}, {"end", r.second}});
         }
         std::sort(all.begin(), all.end(), [](const Segment &a, const Segment &b) { return a.start < b.start; });
         QJsonArray arr;
         for (size_t i = 0; i < all.size(); ++i)
             arr.append(segmentJson(all[i], int(i)));
         QString error;
-        if (writeJsonFile(partialPath, {{"model", modelName}, {"live", true}, {"segments", arr}, {"position", pos}},
+        if (writeJsonFile(partialPath,
+                          {{"model", modelName}, {"live", true}, {"segments", arr}, {"position", pos}, {"redo", redo}},
                           &error))
             unsaved = false;
         else
@@ -677,15 +773,19 @@ int runLive(whisper_context *ctx, whisper_vad_context *vad, whisper_full_params 
                     }
                     break;
                 }
-                std::vector<float> piece(pcm.begin() + long(w.first), pcm.begin() + long(w.second));
+                const std::vector<float> speech(pcm.begin() + long(w.first), pcm.begin() + long(w.second));
+                const double offset = lt.done + double(w.first) / kRate;
+                std::vector<Segment> found;
+                bool unsure = false;
                 QElapsedTimer timer;
                 timer.start();
-                if (!recognise(piece))
+                if (!transcribeWindow(recognise, ctx, speech, offset, lt.track.source, found, votes, &unsure))
                     break;
                 lastRunSeconds = timer.elapsed() / 1000.0;
                 std::fprintf(stderr, "live: %s %.1f s of speech in %.1f s\n", qPrintable(lt.track.source), wLen,
                              lastRunSeconds);
-                const QString detected = QString::fromLatin1(whisper_lang_str(whisper_full_lang_id(ctx)));
+                if (unsure)
+                    lt.redo.push_back({offset, offset + wLen});
                 if (autoLanguage && fixedLanguage.isEmpty()) {
                     int letters = 0;
                     for (const auto &v : votes)
@@ -696,9 +796,6 @@ int runLive(whisper_context *ctx, whisper_vad_context *vad, whisper_full_params 
                         fixedLanguage = best->first.toLatin1();
                     }
                 }
-                const double offset = lt.done + double(w.first) / kRate;
-                std::vector<Segment> found;
-                appendSentences(ctx, offset, offset + wLen, lt.track.source, detected, found, votes);
                 for (Segment seg : found) {
                     // Speakers let the call leak into the microphone. What was
                     // heard on both tracks belongs to the call: it is removed
@@ -846,6 +943,9 @@ int main(int argc, char **argv)
     std::map<QString, double> resumeAt;
     std::map<QString, int> languageVotes;
     bool fromLive = false;  // the saved work is the live transcript's
+    // Passages live came back from with invented text (done again here), and
+    // passages that stayed unclear after every try (reported, not hidden).
+    std::vector<Passage> redo, uncertain;
     if (resume && !live) {
         QFile f(partialPath);
         if (f.open(QIODevice::ReadOnly)) {
@@ -865,8 +965,21 @@ int main(int argc, char **argv)
                 const double at = it.value().toDouble(-1);
                 fits = at >= 0 && at <= lengthOf(it.key()) + 1.0;
             }
+            for (const char *key : {"redo", "uncertain"})
+                for (const auto v : o[key].toArray()) {
+                    const QJsonObject p = v.toObject();
+                    const double a = p["start"].toDouble(-1), b = p["end"].toDouble(-1);
+                    fits = fits && a >= 0 && b > a && b <= lengthOf(p["source"].toString()) + 1.0;
+                }
             if (fits) {
                 fromLive = o["live"].toBool();
+                for (const char *key : {"redo", "uncertain"})
+                    for (const auto v : o[key].toArray()) {
+                        const QJsonObject p = v.toObject();
+                        const QString source = p["source"].toString();
+                        (QByteArray(key) == "redo" ? redo : uncertain)
+                            .push_back({source, p["start"].toDouble(), std::min(p["end"].toDouble(), lengthOf(source))});
+                    }
                 for (const auto v : o["segments"].toArray()) {
                     const Segment seg = segmentFrom(v.toObject());
                     segments.push_back(seg);
@@ -997,8 +1110,20 @@ int main(int argc, char **argv)
         QJsonObject pos;
         for (const auto &r : resumeAt)
             pos[r.first] = r.second;
-        writeJsonFile(partialPath, {{"model", QFileInfo(modelPath).fileName()}, {"segments", arr},
-                                    {"position", pos}}, nullptr);
+        writeJsonFile(partialPath, {{"model", QFileInfo(modelPath).fileName()}, {"live", fromLive},
+                                    {"segments", arr}, {"position", pos}, {"redo", passagesJson(redo)},
+                                    {"uncertain", passagesJson(uncertain)}}, nullptr);
+    };
+    // One piece of speech through the recogniser (padded to whisper's one
+    // second minimum), finishing on the processor if the graphics card fails.
+    auto run = [&](std::vector<float> &piece) {
+        if (piece.size() < size_t(kRate) + 1600)
+            piece.resize(size_t(kRate) + 1600, 0.f);
+        int rc = cparams.use_gpu && simulateGpuFailure("run") ? -1
+                                                               : whisper_full(ctx, params, piece.data(), int(piece.size()));
+        if (rc != 0 && !g_abort && fallBackToCpu())
+            rc = whisper_full(ctx, params, piece.data(), int(piece.size()));
+        return rc == 0;
     };
 
     std::vector<bool> micMask;
@@ -1011,12 +1136,58 @@ int main(int argc, char **argv)
             if (t.source == "computer") comp = &t;
         }
         // Only needed for microphone audio still to be transcribed.
-        if (mic && resumeAt.count(mic->source) && resumeAt[mic->source] >= mic->seconds - 0.05)
+        if (mic && resumeAt.count(mic->source) && resumeAt[mic->source] >= mic->seconds - 0.05 &&
+            std::none_of(redo.begin(), redo.end(), [](const Passage &p) { return p.source == "microphone"; }))
             mic = nullptr;
         if (mic && comp) {
             progress(0, "Separating your voice from the call");
             micMask = echoMask(frameLevels(mic->path), frameLevels(comp->path));
         }
+    }
+
+    // The passages live flagged: transcribed again here, carefully, in
+    // place of what live made of them. Still unclear after that: reported.
+    if (!redo.empty()) {
+        for (const auto &r : redo) {
+            const auto t = std::find_if(tracks.begin(), tracks.end(), [&](const Track &x) { return x.source == r.source; });
+            if (t == tracks.end() || t->seconds <= 0)
+                continue;
+            progress(state.done / state.total, "Checking unclear passages");
+            std::string err;
+            auto pcm = afterline::decodeOggOpus(t->path.toStdString(), kRate, &err, r.start, r.end - r.start);
+            if (t->source == "microphone" && !micMask.empty())
+                applyMask(pcm, micMask, r.start);
+            std::vector<Segment> found;
+            bool unsure = false;
+            for (const auto &w : speechWindows(vad, pcm)) {
+                bool u = false;
+                const std::vector<float> speech(pcm.begin() + long(w.first), pcm.begin() + long(w.second));
+                if (!transcribeWindow(run, ctx, speech, r.start + double(w.first) / kRate, r.source, found,
+                                      languageVotes, &u)) {
+                    if (g_abort) {
+                        emitEvent({{"type", "cancelled"}});
+                        whisper_free(ctx);
+                        return 3;  // the saved work is untouched: done again next time
+                    }
+                    whisper_free(ctx);
+                    fail("Speech recognition failed on this recording.");
+                }
+                unsure = unsure || u;
+            }
+            segments.erase(std::remove_if(segments.begin(), segments.end(),
+                                          [&](const Segment &x) {
+                                              return x.source == r.source && x.start >= r.start - 0.05 &&
+                                                     x.start < r.end;
+                                          }),
+                           segments.end());
+            segments.insert(segments.end(), found.begin(), found.end());
+            std::fprintf(stderr, "transcriber: transcribed the passage at %.1f s again%s\n", r.start,
+                         unsure ? "; it is still unclear" : "");
+            if (unsure)
+                uncertain.push_back(r);
+        }
+        redo.clear();
+        savePartial();
     }
 
     for (const auto &t : tracks) {
@@ -1048,26 +1219,18 @@ int main(int argc, char **argv)
                 for (const auto &w : windows) {
                     if (g_abort)
                         break;
-                    std::vector<float> piece(pcm.begin() + long(w.first), pcm.begin() + long(w.second));
-                    // whisper needs at least one second of audio.
-                    if (piece.size() < size_t(kRate) + 1600)
-                        piece.resize(size_t(kRate) + 1600, 0.f);
+                    const std::vector<float> speech(pcm.begin() + long(w.first), pcm.begin() + long(w.second));
                     state.stage = label;
-                    int rc = cparams.use_gpu && simulateGpuFailure("run")
-                                 ? -1
-                                 : whisper_full(ctx, params, piece.data(), int(piece.size()));
-                    if (rc != 0 && !g_abort && fallBackToCpu())
-                        rc = whisper_full(ctx, params, piece.data(), int(piece.size()));
-                    if (rc != 0) {
+                    const double offset = start + double(w.first) / kRate;
+                    bool unsure = false;
+                    if (!transcribeWindow(run, ctx, speech, offset, t.source, segments, languageVotes, &unsure)) {
                         if (g_abort)
                             break;
                         whisper_free(ctx);
                         fail("Speech recognition failed on this recording.");
                     }
-                    const QString detected = QString::fromLatin1(whisper_lang_str(whisper_full_lang_id(ctx)));
-                    const double offset = start + double(w.first) / kRate;
-                    appendSentences(ctx, offset, offset + double(w.second - w.first) / kRate, t.source, detected,
-                                    segments, languageVotes);
+                    if (unsure)
+                        uncertain.push_back({t.source, offset, offset + double(w.second - w.first) / kRate});
                     state.done += 0;  // progress inside the chunk comes from the window position
                     progress((state.done + double(w.second) / kRate) / state.total, label);
                 }
@@ -1130,6 +1293,13 @@ int main(int argc, char **argv)
     QJsonArray arr;
     for (size_t i = 0; i < segments.size(); ++i)
         arr.append(segmentJson(segments[i], int(i)));
+    for (const auto &u : uncertain)
+        warnings << QString("The %1 audio from %2:%3 to %4:%5 could not be transcribed reliably; listen to it there.")
+                        .arg(u.source)
+                        .arg(int(u.start) / 60)
+                        .arg(int(u.start) % 60, 2, 10, QChar('0'))
+                        .arg(int(u.end) / 60)
+                        .arg(int(u.end) % 60, 2, 10, QChar('0'));
     QJsonArray trackArr;
     for (const auto &t : tracks)
         trackArr.append(QJsonObject{{"source", t.source}, {"seconds", t.seconds}});
@@ -1140,6 +1310,7 @@ int main(int argc, char **argv)
                     {"tracks", trackArr},
                     {"echoRemoved", echoes},
                     {"coverage", coverage},
+                    {"uncertain", passagesJson(uncertain)},
                     {"warnings", QJsonArray::fromStringList(warnings)},
                     {"segments", arr}};
     QString error;
