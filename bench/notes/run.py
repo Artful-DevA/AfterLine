@@ -204,14 +204,18 @@ def main():
             k_all = [x["fact"] for x in f["facts"] if kept(x, everywhere)]
             tasks = [a.get("task", "") for a in notes.get("action_items", [])]
             wrong = [t for t in tasks for p in f["notTasks"] if re.search(p, t, re.I)]
+            stale = [i for i in shown for x in f.get("stale", [])
+                     if re.search(x["match"], i, re.I) and not re.search(x["unless"], i, re.I)]
             print(f"   facts shown {len(k_shown)}/{len(f['facts'])}, anywhere {len(k_all)}/{len(f['facts'])};"
-                  f" not-tasks listed as tasks: {len(wrong)}")
+                  f" not-tasks listed as tasks: {len(wrong)}; no longer true: {len(stale)}")
             missing = [x["fact"] for x in f["facts"] if x["fact"] not in k_shown]
             if missing:
                 print("   not shown: " + "; ".join(missing))
             for t in wrong:
                 print(f"   NOT A TASK: {t}")
-            line.update(shown=len(k_shown), anywhere=len(k_all), facts=len(f["facts"]), wrong=len(wrong))
+            for i in stale:
+                print(f"   NO LONGER TRUE: {i}")
+            line.update(shown=len(k_shown), anywhere=len(k_all), facts=len(f["facts"]), wrong=len(wrong) + len(stale))
         summary.append(line)
         for (kind, k), v in categories.items():
             totals[k] += v
@@ -220,7 +224,7 @@ def main():
     print(f"all meetings: {sum(s['written'] for s in good)} tokens written, {sum(s['seconds'] for s in good):.0f} s; "
           f"facts shown {sum(s.get('shown', 0) for s in good)}/{sum(s.get('facts', 0) for s in good)}, "
           f"anywhere {sum(s.get('anywhere', 0) for s in good)}/{sum(s.get('facts', 0) for s in good)}, "
-          f"not-tasks {sum(s.get('wrong', 0) for s in good)}")
+          f"wrong items (not tasks, or no longer true) {sum(s.get('wrong', 0) for s in good)}")
     total = sum(totals.values())
     print("written, by kind: " + ", ".join(f"{k} {v} ({100 * v / total:.0f}%)"
                                          for k, v in sorted(totals.items(), key=lambda x: -x[1])))

@@ -1,60 +1,483 @@
 {
-  "about": "What each meeting's notes must keep, for bench/notes/run.py. A fact counts as kept when one item of the notes (a sentence of the gist, an essential, a theme point, a decision, a task or an open question) matches one of its alternatives: every pattern of the alternative (a case-insensitive regular expression) must match that item. notTasks: patterns that must not appear among the action items (things that are not follow-ups).",
+  "about": "What each meeting's notes must keep, for bench/notes/run.py. A fact counts as kept when one item of the notes (a sentence of the gist, an essential, a theme point, a decision, a task or an open question) matches one of its alternatives: every pattern of the alternative (a case-insensitive regular expression) must match that item. stale: an item matching `match` but not `unless` states something that was changed later as if it still held. notTasks: patterns that must not appear among the action items (things that are not follow-ups).",
   "meetings": {
     "launch-standup": {
       "facts": [
-        {"fact": "Onboarding screens finished", "any": [["onboarding"]]},
-        {"fact": "Maria books the venue", "any": [["maria", "venue"]]},
-        {"fact": "Venue by Thursday", "any": [["venue", "thursday"]]},
-        {"fact": "Address sent to everyone", "any": [["address"]]},
-        {"fact": "You send the final slides", "any": [["slides"]]},
-        {"fact": "Sign-ups up 20 percent this week", "any": [["20 ?(%|percent)"]]},
-        {"fact": "Tom updates the pricing page", "any": [["tom", "pricing"]]},
-        {"fact": "Pricing page before Friday", "any": [["pricing", "friday"]]},
-        {"fact": "Competitor mobile app next year", "any": [["competitor|mobile app"]]},
-        {"fact": "It does not change the plan", "any": [["(not|n't|no) (change|affect)|unchanged|stays? (the same|on track)"]]}
+        {
+          "fact": "Onboarding screens finished",
+          "any": [
+            [
+              "onboarding"
+            ]
+          ]
+        },
+        {
+          "fact": "Maria books the venue",
+          "any": [
+            [
+              "maria",
+              "venue"
+            ]
+          ]
+        },
+        {
+          "fact": "Venue by Thursday",
+          "any": [
+            [
+              "venue",
+              "thursday"
+            ]
+          ]
+        },
+        {
+          "fact": "Address sent to everyone",
+          "any": [
+            [
+              "address"
+            ]
+          ]
+        },
+        {
+          "fact": "You send the final slides",
+          "any": [
+            [
+              "slides"
+            ]
+          ]
+        },
+        {
+          "fact": "Sign-ups up 20 percent this week",
+          "any": [
+            [
+              "20 ?(%|percent)"
+            ]
+          ]
+        },
+        {
+          "fact": "Tom updates the pricing page",
+          "any": [
+            [
+              "tom",
+              "pricing"
+            ]
+          ]
+        },
+        {
+          "fact": "Pricing page before Friday",
+          "any": [
+            [
+              "pricing",
+              "friday"
+            ]
+          ]
+        },
+        {
+          "fact": "Competitor mobile app next year",
+          "any": [
+            [
+              "competitor|mobile app"
+            ]
+          ]
+        },
+        {
+          "fact": "It does not change the plan",
+          "any": [
+            [
+              "(not|n't|no) (change|affect)|unchanged|stays? (the same|on track)"
+            ]
+          ]
+        }
       ],
-      "notTasks": ["dashboard", "competitor|mobile app"]
+      "notTasks": [
+        "dashboard",
+        "competitor|mobile app"
+      ]
     },
     "sales-discovery-call": {
       "facts": [
-        {"fact": "Dana runs operations at Brightline Logistics", "any": [["dana", "operations|brightline"]]},
-        {"fact": "About 40 dispatchers", "any": [["\\b40\\b|forty", "dispatch"]]},
-        {"fact": "Notes in five places (Docs, Slack, paper)", "any": [["five|google docs|slack|paper"]]},
-        {"fact": "About 3 hours a week each", "any": [["(three|3) hours"]]},
-        {"fact": "120 hours a week", "any": [["120"]]},
-        {"fact": "Otter trialled and rejected by legal (cloud)", "any": [["otter", "legal|cloud|shut"]]},
-        {"fact": "Data must stay local (client contracts)", "any": [["local|own (machines|servers)|leav|on.premises|stay"]]},
-        {"fact": "Accuracy with jargon (pallet, carrier names)", "any": [["jargon|vocabulary|pallet|carrier"]]},
-        {"fact": "60 percent Linux thin clients", "any": [["60 ?(%|percent)", "linux|thin"]]},
-        {"fact": "Marcus, IT lead, signs off security", "any": [["marcus", "security|it"]]},
-        {"fact": "Priya, CFO, owns the budget", "any": [["priya", "budget|cfo|cost"]]},
-        {"fact": "Budget about $15 per user per month", "any": [["15"]]},
-        {"fact": "In place by end of February (peak season in March)", "any": [["february"]]},
-        {"fact": "Pilot: 10 night-shift dispatchers for 3 weeks", "any": [["(ten|10)", "(three|3) weeks|night"]]},
-        {"fact": "Missed handoff cost an $8,000 penalty", "any": [["8,?000"]]},
-        {"fact": "Old machines with 4 GB of memory", "any": [["(4|four) ?(gb|gigabytes)"]]},
-        {"fact": "Training: a 20-minute session", "any": [["20.minute|twenty.minute"]]},
-        {"fact": "You send hardware requirements", "any": [["hardware|minimum spec|requirements"]]},
-        {"fact": "You send a pilot proposal", "any": [["pilot proposal|proposal"]]},
-        {"fact": "Dana sets up a call with Marcus for the security review", "any": [["marcus", "call|review"]]},
-        {"fact": "Dana asks Priya about this quarter's budget for the pilot", "any": [["priya", "quarter|pilot"]]},
-        {"fact": "You send a one-page security overview", "any": [["security overview|one.page"]]},
-        {"fact": "Open question: sharing notes with people not in the meeting", "any": [["shar"]]}
+        {
+          "fact": "Dana runs operations at Brightline Logistics",
+          "any": [
+            [
+              "dana",
+              "operations|brightline"
+            ]
+          ]
+        },
+        {
+          "fact": "About 40 dispatchers",
+          "any": [
+            [
+              "\\b40\\b|forty",
+              "dispatch"
+            ]
+          ]
+        },
+        {
+          "fact": "Notes in five places (Docs, Slack, paper)",
+          "any": [
+            [
+              "five|google docs|slack|paper"
+            ]
+          ]
+        },
+        {
+          "fact": "About 3 hours a week each",
+          "any": [
+            [
+              "(three|3) hours"
+            ]
+          ]
+        },
+        {
+          "fact": "120 hours a week",
+          "any": [
+            [
+              "120"
+            ]
+          ]
+        },
+        {
+          "fact": "Otter trialled and rejected by legal (cloud)",
+          "any": [
+            [
+              "otter",
+              "legal|cloud|shut"
+            ]
+          ]
+        },
+        {
+          "fact": "Data must stay local (client contracts)",
+          "any": [
+            [
+              "local|own (machines|servers)|leav|on.premises|stay"
+            ]
+          ]
+        },
+        {
+          "fact": "Accuracy with jargon (pallet, carrier names)",
+          "any": [
+            [
+              "jargon|vocabulary|pallet|carrier"
+            ]
+          ]
+        },
+        {
+          "fact": "60 percent Linux thin clients",
+          "any": [
+            [
+              "60 ?(%|percent)",
+              "linux|thin"
+            ]
+          ]
+        },
+        {
+          "fact": "Marcus, IT lead, signs off security",
+          "any": [
+            [
+              "marcus",
+              "security|it"
+            ]
+          ]
+        },
+        {
+          "fact": "Priya, CFO, owns the budget",
+          "any": [
+            [
+              "priya",
+              "budget|cfo|cost"
+            ]
+          ]
+        },
+        {
+          "fact": "Budget about $15 per user per month",
+          "any": [
+            [
+              "15"
+            ]
+          ]
+        },
+        {
+          "fact": "In place by end of February (peak season in March)",
+          "any": [
+            [
+              "february"
+            ]
+          ]
+        },
+        {
+          "fact": "Pilot: 10 night-shift dispatchers for 3 weeks",
+          "any": [
+            [
+              "(ten|10)",
+              "(three|3) weeks|night"
+            ]
+          ]
+        },
+        {
+          "fact": "Missed handoff cost an $8,000 penalty",
+          "any": [
+            [
+              "8,?000"
+            ]
+          ]
+        },
+        {
+          "fact": "Old machines with 4 GB of memory",
+          "any": [
+            [
+              "(4|four) ?(gb|gigabytes)"
+            ]
+          ]
+        },
+        {
+          "fact": "Training: a 20-minute session",
+          "any": [
+            [
+              "20.minute|twenty.minute"
+            ]
+          ]
+        },
+        {
+          "fact": "You send hardware requirements",
+          "any": [
+            [
+              "hardware|minimum spec|requirements"
+            ]
+          ]
+        },
+        {
+          "fact": "You send a pilot proposal",
+          "any": [
+            [
+              "pilot proposal|proposal"
+            ]
+          ]
+        },
+        {
+          "fact": "Dana sets up a call with Marcus for the security review",
+          "any": [
+            [
+              "marcus",
+              "call|review"
+            ]
+          ]
+        },
+        {
+          "fact": "Dana asks Priya about this quarter's budget for the pilot",
+          "any": [
+            [
+              "priya",
+              "quarter|pilot"
+            ]
+          ]
+        },
+        {
+          "fact": "You send a one-page security overview",
+          "any": [
+            [
+              "security overview|one.page"
+            ]
+          ]
+        },
+        {
+          "fact": "Open question: sharing notes with people not in the meeting",
+          "any": [
+            [
+              "shar"
+            ]
+          ]
+        }
       ],
       "notTasks": []
     },
     "space-webinar": {
       "facts": [
-        {"fact": "Artemis: back to the Moon and a permanent base", "any": [["moon|artemis", "base|return"]]},
-        {"fact": "First crewed mission to Mars in the late 2030s", "any": [["mars", "2030"]]},
-        {"fact": "Nuclear propulsion to halve travel time to Mars", "any": [["nuclear"]]},
-        {"fact": "SpaceX: cheaper, fully reusable launches", "any": [["spacex|private compan", "cheap|reusable"]]},
-        {"fact": "The field needs more engineers: study physics and math", "any": [["engineer|physics|math"]]},
-        {"fact": "Homework: one-page summary of Artemis", "any": [["homework|summary", "artemis|one.page"]]},
-        {"fact": "Due next Monday", "any": [["monday"]]}
+        {
+          "fact": "Artemis: back to the Moon and a permanent base",
+          "any": [
+            [
+              "moon|artemis",
+              "base|return"
+            ]
+          ]
+        },
+        {
+          "fact": "First crewed mission to Mars in the late 2030s",
+          "any": [
+            [
+              "mars",
+              "2030"
+            ]
+          ]
+        },
+        {
+          "fact": "Nuclear propulsion to halve travel time to Mars",
+          "any": [
+            [
+              "nuclear"
+            ]
+          ]
+        },
+        {
+          "fact": "SpaceX: cheaper, fully reusable launches",
+          "any": [
+            [
+              "spacex|private compan",
+              "cheap|reusable"
+            ]
+          ]
+        },
+        {
+          "fact": "The field needs more engineers: study physics and math",
+          "any": [
+            [
+              "engineer|physics|math"
+            ]
+          ]
+        },
+        {
+          "fact": "Homework: one-page summary of Artemis",
+          "any": [
+            [
+              "homework|summary",
+              "artemis|one.page"
+            ]
+          ]
+        },
+        {
+          "fact": "Due next Monday",
+          "any": [
+            [
+              "monday"
+            ]
+          ]
+        }
       ],
-      "notTasks": ["nasa|mars|moon|nuclear|spacex", "poll", "slide 12", "chat"]
+      "notTasks": [
+        "nasa|mars|moon|nuclear|spacex",
+        "poll",
+        "slide 12",
+        "chat"
+      ]
+    },
+    "release-date-change": {
+      "facts": [
+        {
+          "fact": "Release moved to March 26th",
+          "any": [
+            [
+              "26"
+            ]
+          ]
+        },
+        {
+          "fact": "Because the licensing review ends after the 15th",
+          "any": [
+            [
+              "licens|legal"
+            ]
+          ]
+        },
+        {
+          "fact": "Press kit moves to the 26th",
+          "any": [
+            [
+              "press kit",
+              "26"
+            ]
+          ]
+        },
+        {
+          "fact": "Support needs two weeks of training",
+          "any": [
+            [
+              "training",
+              "two weeks|2 weeks"
+            ]
+          ]
+        },
+        {
+          "fact": "Jonas runs the support training",
+          "any": [
+            [
+              "jonas"
+            ]
+          ]
+        },
+        {
+          "fact": "230 beta testers",
+          "any": [
+            [
+              "230"
+            ]
+          ]
+        },
+        {
+          "fact": "Crash reports down 40 percent since January",
+          "any": [
+            [
+              "40 ?(%|percent)"
+            ]
+          ]
+        },
+        {
+          "fact": "PDF export fails on large files",
+          "any": [
+            [
+              "pdf"
+            ]
+          ]
+        },
+        {
+          "fact": "Lena fixes it by Friday",
+          "any": [
+            [
+              "lena",
+              "friday"
+            ]
+          ]
+        },
+        {
+          "fact": "Campaign budget 18,000 euros",
+          "any": [
+            [
+              "18,?000"
+            ]
+          ]
+        },
+        {
+          "fact": "Open: announce the date at the partner event on the 10th?",
+          "any": [
+            [
+              "partner|10th"
+            ]
+          ]
+        },
+        {
+          "fact": "Decide on Monday",
+          "any": [
+            [
+              "monday"
+            ]
+          ]
+        },
+        {
+          "fact": "You send the new timeline today",
+          "any": [
+            [
+              "timeline"
+            ]
+          ]
+        }
+      ],
+      "notTasks": [],
+      "stale": [
+        {
+          "match": "\\b12(th)?\\b",
+          "unless": "26|\\bmov|\\bwas\\b|original|instead|postpon|chang|resched|delay|push|n't|not|earlier|previous|initial"
+        }
+      ]
     }
   }
 }

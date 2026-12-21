@@ -1,0 +1,168 @@
+{
+ "version": 1,
+ "language": "en",
+ "segments": [
+  {
+   "id": 0,
+   "start": 2.0,
+   "end": 8.0,
+   "source": "computer",
+   "text": "Morning everyone, quick sync on the spring release.",
+   "confidence": 0.9,
+   "language": "en"
+  },
+  {
+   "id": 1,
+   "start": 8.0,
+   "end": 14.0,
+   "source": "microphone",
+   "text": "Morning. I can walk through the release plan.",
+   "confidence": 0.9,
+   "language": "en"
+  },
+  {
+   "id": 2,
+   "start": 14.0,
+   "end": 20.0,
+   "source": "microphone",
+   "text": "Right now the plan is to release on March 12th.",
+   "confidence": 0.9,
+   "language": "en"
+  },
+  {
+   "id": 3,
+   "start": 21.0,
+   "end": 27.0,
+   "source": "computer",
+   "text": "Marketing has the press kit ready for the 12th as well.",
+   "confidence": 0.9,
+   "language": "en"
+  },
+  {
+   "id": 4,
+   "start": 28.0,
+   "end": 34.0,
+   "source": "computer",
+   "text": "Support will need two weeks of training before release.",
+   "confidence": 0.9,
+   "language": "en"
+  },
+  {
+   "id": 5,
+   "start": 36.0,
+   "end": 42.0,
+   "source": "microphone",
+   "text": "Jonas will run the support training sessions.",
+   "confidence": 0.9,
+   "language": "en"
+  },
+  {
+   "id": 6,
+   "start": 44.0,
+   "end": 50.0,
+   "source": "computer",
+   "text": "The beta has 230 testers and crash reports dropped by 40 percent since January.",
+   "confidence": 0.9,
+   "language": "en"
+  },
+  {
+   "id": 7,
+   "start": 53.0,
+   "end": 59.0,
+   "source": "computer",
+   "text": "The biggest remaining bug is the export to PDF failing on large files.",
+   "confidence": 0.9,
+   "language": "en"
+  },
+  {
+   "id": 8,
+   "start": 61.0,
+   "end": 67.0,
+   "source": "microphone",
+   "text": "Lena is fixing the PDF export, she expects it done by Friday.",
+   "confidence": 0.9,
+   "language": "en"
+  },
+  {
+   "id": 9,
+   "start": 70.0,
+   "end": 76.0,
+   "source": "computer",
+   "text": "Budget for the launch campaign is 18,000 euros.",
+   "confidence": 0.9,
+   "language": "en"
+  },
+  {
+   "id": 10,
+   "start": 78.0,
+   "end": 84.0,
+   "source": "computer",
+   "text": "Wait, I just got a message from legal. The licensing review won't finish before the 15th.",
+   "confidence": 0.9,
+   "language": "en"
+  },
+  {
+   "id": 11,
+   "start": 87.0,
+   "end": 93.0,
+   "source": "microphone",
+   "text": "Then we can't release on the 12th. Let's move the release to March 26th.",
+   "confidence": 0.9,
+   "language": "en"
+  },
+  {
+   "id": 12,
+   "start": 95.0,
+   "end": 101.0,
+   "source": "computer",
+   "text": "Agreed, March 26th. Marketing will move the press kit to the 26th.",
+   "confidence": 0.9,
+   "language": "en"
+  },
+  {
+   "id": 13,
+   "start": 103.0,
+   "end": 109.0,
+   "source": "computer",
+   "text": "That also gives support the full two weeks of training.",
+   "confidence": 0.9,
+   "language": "en"
+  },
+  {
+   "id": 14,
+   "start": 110.0,
+   "end": 116.0,
+   "source": "microphone",
+   "text": "And the campaign budget stays at 18,000 euros.",
+   "confidence": 0.9,
+   "language": "en"
+  },
+  {
+   "id": 15,
+   "start": 117.0,
+   "end": 123.0,
+   "source": "computer",
+   "text": "One open question: do we still announce the date at the partner event on the 10th?",
+   "confidence": 0.9,
+   "language": "en"
+  },
+  {
+   "id": 16,
+   "start": 125.0,
+   "end": 131.0,
+   "source": "microphone",
+   "text": "Let's decide that on Monday. I'll send the new timeline to everyone today.",
+   "confidence": 0.9,
+   "language": "en"
+  },
+  {
+   "id": 17,
+   "start": 133.0,
+   "end": 139.0,
+   "source": "computer",
+   "text": "Thanks, talk Monday.",
+   "confidence": 0.9,
+   "language": "en"
+  }
+ ]
+}
