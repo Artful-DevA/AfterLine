@@ -167,6 +167,15 @@ QString languageName(const QString &code)
     return names.value(code, QStringLiteral("the same language as the transcript"));
 }
 
+// Experiments (bench/notes): AFTERLINE_NOTES_EXPERIMENT lists them.
+static bool experiment(const char *name)
+{
+    static const QStringList on = qEnvironmentVariable("AFTERLINE_NOTES_EXPERIMENT").split(',', Qt::SkipEmptyParts);
+    return on.contains(QLatin1String(name));
+}
+
+static QString commonRules();
+
 // JSON grammars (GBNF). Every list item must carry at least one citation;
 // lists are bounded so a confused model cannot ramble forever.
 static const char *kCommonRules = R"(
@@ -176,6 +185,15 @@ string ::= "\"" char* "\""
 char ::= [^"\\\x7F\x00-\x1F] | "\\" (["\\/bfnrt] | "u" [0-9a-fA-F]{4})
 ws ::= [ \t\n]{0,8}
 )";
+
+// "tight": no white space between JSON tokens (nothing to write but content).
+static QString commonRules()
+{
+    QString r = kCommonRules;
+    if (experiment("tight"))
+        r.replace("ws ::= [ \\t\\n]{0,8}", "ws ::= \"\"");
+    return r;
+}
 
 QString extractionGrammar()
 {
@@ -187,18 +205,18 @@ actions ::= "[" ws ( action ( "," ws action ){0,9} )? ws "]"
 action ::= "{" ws "\"task\":" ws string "," ws "\"follow_up\":" ws ("true" | "false") "," ws "\"owner\":" ws string "," ws "\"due\":" ws string "," ws "\"sources\":" ws ids ws "}"
 dates ::= "[" ws ( date ( "," ws date ){0,7} )? ws "]"
 date ::= "{" ws "\"date\":" ws string "," ws "\"text\":" ws string "," ws "\"sources\":" ws ids ws "}"
-)") + kCommonRules;
+)") + commonRules();
 }
 
 QString overviewGrammar()
 {
-    return QString(R"(root ::= "{" ws "\"title\":" ws string "," ws "\"summary\":" ws string ws "}")") + kCommonRules;
+    return QString(R"(root ::= "{" ws "\"title\":" ws string "," ws "\"summary\":" ws string ws "}")") + commonRules();
 }
 
 QString askGrammar()
 {
     return QString(R"(root ::= "{" ws "\"found\":" ws ("true" | "false") "," ws "\"answer\":" ws string "," ws "\"sources\":" ws ( "[]" | ids ) ws "}")") +
-           kCommonRules;
+           commonRules();
 }
 
 QString extractionSystemPrompt(const QString &languageCode)
@@ -279,7 +297,7 @@ QString classifyGrammar(const QStringList &folders)
         options << literal(f);
     return QString(R"(root ::= "{" ws "\"folder\":" ws folder "," ws "\"confidence\":" ws ("\"high\"" | "\"low\"") "," ws "\"new_folder\":" ws string ws "}")"
                    "\nfolder ::= ") +
-           options.join(" | ") + "\n" + kCommonRules;
+           options.join(" | ") + "\n" + commonRules();
 }
 
 QString classifySystemPrompt()
@@ -337,11 +355,30 @@ QStringList meetingTypes()
             "customer_call", "interview", "workshop", "brainstorm", "lecture", "webinar", "other"};
 }
 
-QString synthesisGrammar()
+QString synthesisGrammar(const QStringList &ids)
 {
     QStringList types;
     for (const auto &t : meetingTypes())
         types << "\"\\\"" + t + "\\\"\"";
+    if (experiment("byref") && !ids.isEmpty()) {
+        // "byref": the model groups and orders the facts by id (only ids that
+        // exist), and writes a sentence only to merge facts that repeat or
+        // correct each other.
+        QStringList refs;
+        for (const auto &id : ids)
+            refs << "\"\\\"" + id + "\\\"\"";
+        return QString(R"(root ::= "{" ws "\"who\":" ws string "," ws "\"meeting_type\":" ws type "," ws "\"title\":" ws string "," ws "\"gist\":" ws string "," ws "\"essentials\":" ws essentials "," ws "\"themes\":" ws themes "," ws "\"merge\":" ws merges ws "}"
+type ::= %1
+essentials ::= "[" ws ref ( "," ws ref ){0,4} ws "]"
+themes ::= "[" ws theme ( "," ws theme ){0,6} ws "]"
+theme ::= "{" ws "\"heading\":" ws string "," ws "\"facts\":" ws facts ws "}"
+facts ::= "[" ws ref ( "," ws ref ){0,11} ws "]"
+merges ::= "[" ws ( merge ( "," ws merge ){0,9} )? ws "]"
+merge ::= "{" ws "\"text\":" ws string "," ws "\"refs\":" ws mrefs ws "}"
+mrefs ::= "[" ws ref ( "," ws ref ){1,7} ws "]"
+ref ::= %2
+)").arg(types.join(" | "), refs.join(" | ")) + commonRules();
+    }
     return QString(R"(root ::= "{" ws "\"who\":" ws string "," ws "\"meeting_type\":" ws type "," ws "\"title\":" ws string "," ws "\"gist\":" ws string "," ws "\"essentials\":" ws essentials "," ws "\"themes\":" ws themes ws "}"
 type ::= %1
 essentials ::= "[" ws point ( "," ws point ){0,4} ws "]"
@@ -351,7 +388,164 @@ tpoints ::= "[" ws point ( "," ws point ){0,11} ws "]"
 point ::= "{" ws "\"text\":" ws string "," ws "\"refs\":" ws refs ws "}"
 refs ::= "[" ws ref ( "," ws ref ){0,7} ws "]"
 ref ::= "\"" [KDAQT] [0-9] [0-9]{0,2} "\""
-)").arg(types.join(" | ")) + kCommonRules;
+)").arg(types.join(" | ")) + commonRules();
+}
+
+JsonShape extractionShape()
+{
+    JsonShape s;
+    s.keys[""] = {"summary", "key_points", "decisions", "action_items", "open_questions", "dates"};
+    for (const char *list : {"key_points", "decisions", "open_questions"})
+        s.keys[list] = {"text", "sources"};
+    s.keys["action_items"] = {"task", "follow_up", "owner", "due", "sources"};
+    s.keys["dates"] = {"date", "text", "sources"};
+    for (const char *k : {"summary", "text", "task", "owner", "due", "date"})
+        s.types[k] = 's';
+    for (const char *k : {"key_points", "decisions", "action_items", "open_questions", "dates", "sources"})
+        s.types[k] = 'a';
+    s.types["follow_up"] = 'b';
+    return s;
+}
+
+JsonShape synthesisShape()
+{
+    JsonShape s;
+    s.keys[""] = {"who", "meeting_type", "title", "gist", "essentials", "themes"};
+    s.keys["essentials"] = {"text", "refs"};
+    s.keys["themes"] = {"heading", "points"};
+    s.keys["points"] = {"text", "refs"};
+    if (experiment("byref")) {
+        s.keys[""] << "merge";
+        s.keys["themes"] = {"heading", "facts"};
+        s.keys["merge"] = {"text", "refs"};
+        s.types["facts"] = s.types["merge"] = 'a';
+    }
+    for (const char *k : {"who", "title", "gist", "heading", "text"})
+        s.types[k] = 's';
+    s.types["meeting_type"] = 'e';
+    for (const char *k : {"essentials", "themes", "points", "refs"})
+        s.types[k] = 'a';
+    return s;
+}
+
+QString forcedContinuation(const QString &text, const JsonShape &shape)
+{
+    struct Open {
+        bool object;
+        QString holder;  // the field this list or object is the value of (lists: of its items)
+        int key = -1;    // objects: which of the holder's fields is being written
+        bool expectKey = false;
+    };
+    std::vector<Open> stack;
+    enum { None, Opened, Done } event = None;
+    qsizetype eventAt = 0;
+    auto opener = [&](const QString &key) {
+        const char t = shape.types.value(key, 0);
+        // A list's bracket is left to the model, which writes it together
+        // with what follows ('[\n', '[]').
+        return t == 's' || t == 'e' ? QStringLiteral("\"") : QString();
+    };
+    auto valueDone = [&](qsizetype at) {
+        event = stack.empty() ? None : Done;
+        eventAt = at;
+    };
+    const qsizetype n = text.size();
+    for (qsizetype i = 0; i < n; ++i) {
+        const QChar c = text[i];
+        if (c == '"') {
+            // A whole string: a field name or a value.
+            qsizetype j = i + 1;
+            QString value;
+            bool closed = false;
+            for (; j < n; ++j) {
+                if (text[j] == '\\') {
+                    ++j;
+                    continue;
+                }
+                if (text[j] == '"') {
+                    closed = true;
+                    break;
+                }
+                value += text[j];
+            }
+            if (!closed) {
+                if (i == n - 1)
+                    break;  // a quote just opened: maybe a field's name (see below)
+                return {};  // the model is writing text
+            }
+            const bool isKey = !stack.empty() && stack.back().object && stack.back().expectKey;
+            if (isKey) {
+                Open &o = stack.back();
+                o.key = int(shape.keys.value(o.holder).indexOf(value));
+                o.expectKey = false;
+                event = None;
+            } else {
+                valueDone(j + 1);
+            }
+            i = j;
+        } else if (c == '{' || c == '[') {
+            QString holder;
+            if (!stack.empty()) {
+                const Open &p = stack.back();
+                if (p.object) {
+                    const QStringList keys = shape.keys.value(p.holder);
+                    holder = p.key >= 0 && p.key < keys.size() ? keys[p.key] : QStringLiteral("?");
+                } else {
+                    holder = p.holder;
+                }
+            }
+            stack.push_back({c == '{', holder, -1, c == '{'});
+            event = c == '{' ? Opened : None;
+            eventAt = i + 1;
+        } else if (c == '}' || c == ']') {
+            if (stack.empty())
+                return {};
+            stack.pop_back();
+            valueDone(i + 1);
+        } else if (c == ',') {
+            if (!stack.empty() && stack.back().object)
+                stack.back().expectKey = true;
+        } else if (c.isLetter()) {
+            // true, false or null
+            qsizetype j = i;
+            while (j < n && text[j].isLetter())
+                ++j;
+            const QStringView word = QStringView(text).mid(i, j - i);
+            if (j == n && word != u"true" && word != u"false" && word != u"null")
+                return {};  // still being written
+            valueDone(j);
+            i = j - 1;
+        } else if (c.isDigit() || c == '-') {
+            qsizetype j = i;
+            while (j < n && (text[j].isDigit() || text[j] == '.' || text[j] == '-'))
+                ++j;
+            if (j == n)
+                return {};  // the number may go on
+            valueDone(j);
+            i = j - 1;
+        }
+    }
+    // The model lays the answer out its own way (spaces, line breaks); once
+    // it opens the next field's name, the name and the start of its value
+    // are forced: '"' + 'summary": "'.
+    if (stack.empty() || !stack.back().object || event == None)
+        return {};
+    const Open &o = stack.back();
+    const QStringList keys = shape.keys.value(o.holder);
+    int next = -1;
+    if (event == Opened)
+        next = 0;
+    else if (o.key >= 0 && o.key + 1 < keys.size())
+        next = o.key + 1;
+    if (next < 0 || next >= keys.size())
+        return {};  // the last field: the model closes the object
+    const QString tail = text.mid(eventAt);
+    static const QRegularExpression keyOpened(R"(^,?\s*"$)");
+    if (!keyOpened.match(tail).hasMatch() || (event == Opened && tail.startsWith(',')))
+        return {};
+    // The space after the colon belongs to the model's next word (' [', ' true').
+    const QString start = opener(keys[next]);
+    return keys[next] + "\":" + (start.isEmpty() ? QString() : " " + start);
 }
 
 QString synthesisSystemPrompt(const QString &languageCode)
@@ -373,14 +567,7 @@ QString synthesisSystemPrompt(const QString &languageCode)
         "2. title: at most 6 words naming the topic (not the words meeting, summary, notes or call).\n"
         "3. gist: one short sentence (at most 30 words) a busy person reads first: what this was and what "
         "came out of it.\n"
-        "4. essentials: the 3 to 5 things most worth remembering weeks from now, most important first. Prefer "
-        "outcomes, decisions, surprising facts, numbers and commitments over background.\n"
-        "5. themes: group the important K facts into 3 to 6 themes with short, specific headings (\"Pricing "
-        "objections\", \"Q3 hiring plan\"; never \"Discussion\" or \"Other\"). Order themes by importance. In "
-        "each theme, write 2 to 5 points that merge facts saying the same thing into one point citing all of "
-        "them, most important first. Keep the concrete details that matter (names, numbers, reasons); leave "
-        "out minor, repeated or small-talk facts. People should want to read these notes, so shorter is "
-        "better.\n"
+        "%2"
         "What matters depends on the meeting type:\n"
         "- team meetings, planning, status updates: progress, decisions, blockers, who does what.\n"
         "- one-on-ones: feedback, concerns, goals, agreements.\n"
@@ -399,7 +586,30 @@ QString synthesisSystemPrompt(const QString &languageCode)
         "- No judgments the facts do not contain: no \"critical\", \"significant\", \"the only option\", "
         "\"key\" unless someone said so.\n"
         "Write in %1.")
-        .arg(languageName(languageCode));
+        .arg(languageName(languageCode),
+             experiment("byref")
+                 ? QStringLiteral(
+                       "4. essentials: the ids of the 3 to 5 facts most worth remembering weeks from now, most "
+                       "important first. Prefer outcomes, decisions, surprising facts, numbers and commitments over "
+                       "background.\n"
+                       "5. themes: group the important facts into 3 to 6 themes with short, specific headings "
+                       "(\"Pricing objections\", \"Q3 hiring plan\"; never \"Discussion\" or \"Other\"). Order "
+                       "themes by importance, and list each theme's fact ids, most important first. Leave out minor "
+                       "or small-talk facts; they stay in the detailed notes. The facts are shown in their own "
+                       "words, so you do not rewrite them.\n"
+                       "6. merge: only where two or more facts you listed say the same thing, or one corrects or "
+                       "updates another: one sentence that combines them, with all their ids; when they contradict "
+                       "each other, it says what holds at the end of the meeting. It is shown instead of those "
+                       "facts. An empty list when no facts repeat or contradict each other.\n")
+                 : QStringLiteral(
+                       "4. essentials: the 3 to 5 things most worth remembering weeks from now, most important first. Prefer "
+                       "outcomes, decisions, surprising facts, numbers and commitments over background.\n"
+                       "5. themes: group the important K facts into 3 to 6 themes with short, specific headings (\"Pricing "
+                       "objections\", \"Q3 hiring plan\"; never \"Discussion\" or \"Other\"). Order themes by importance. In "
+                       "each theme, write 2 to 5 points that merge facts saying the same thing into one point citing all of "
+                       "them, most important first. Keep the concrete details that matter (names, numbers, reasons); leave "
+                       "out minor, repeated or small-talk facts. People should want to read these notes, so shorter is "
+                       "better.\n"));
 }
 
 QString synthesisUserPrompt(const QString &title, const QJsonObject &merged, QHash<QString, QJsonObject> *refs)
@@ -482,15 +692,92 @@ QString dropUnsupportedIntensifiers(QString text, const QString &facts)
     return out;
 }
 
-QJsonObject validateSynthesis(const QJsonObject &raw, const QHash<QString, QJsonObject> &refs)
+// A date or an open question resting only on lines another point of the
+// same list (a point, decision or task) already covers says the same thing
+// again; it keeps its own place under Dates or Open questions.
+static bool isRestatement(const QJsonObject &p, const QJsonArray &list)
 {
+    const QJsonArray refs = p["refs"].toArray();
+    if (refs.size() != 1 || !QString("TQ").contains(refs[0].toString().left(1)))
+        return false;
+    QSet<int> mine;
+    for (const auto s : p["sources"].toArray())
+        mine.insert(s.toInt());
+    for (const auto v : list) {
+        const QJsonObject o = v.toObject();
+        bool fuller = false;
+        for (const auto r : o["refs"].toArray())
+            fuller |= QString("KDA").contains(r.toString().left(1));
+        QSet<int> theirs;
+        for (const auto s : o["sources"].toArray())
+            theirs.insert(s.toInt());
+        if (fuller && !mine.isEmpty() && theirs.contains(mine))
+            return true;
+    }
+    return false;
+}
+
+// "byref": lists of fact ids, and sentences that merge some of them, become
+// the usual points: each fact as it is (its id), or the sentence merging it
+// with others, once, where the first of them is listed.
+static QJsonObject expandReferences(QJsonObject raw)
+{
+    if (!raw.contains("merge"))
+        return raw;
+    QHash<QString, int> mergedIn;
+    const QJsonArray merges = raw["merge"].toArray();
+    for (int m = 0; m < merges.size(); ++m)
+        for (const auto r : merges[m].toObject()["refs"].toArray())
+            if (!mergedIn.contains(r.toString()))
+                mergedIn.insert(r.toString(), m);
+    auto expand = [&](const QJsonArray &ids) {
+        QJsonArray points;
+        QSet<int> shown;
+        for (const auto v : ids) {
+            const QString id = v.toString();
+            if (!mergedIn.contains(id)) {
+                points.append(id);
+            } else if (!shown.contains(mergedIn[id])) {
+                shown.insert(mergedIn[id]);
+                points.append(merges[mergedIn[id]]);
+            }
+        }
+        return points;
+    };
+    raw["essentials"] = expand(raw["essentials"].toArray());
+    QJsonArray themes;
+    for (const auto t : raw["themes"].toArray())
+        themes.append(QJsonObject{{"heading", t.toObject()["heading"]}, {"points", expand(t.toObject()["facts"].toArray())}});
+    raw["themes"] = themes;
+    return raw;
+}
+
+QJsonObject validateSynthesis(const QJsonObject &given, const QHash<QString, QJsonObject> &refs)
+{
+    const QJsonObject raw = expandReferences(given);
     QString allFacts;
     for (const auto &f : refs)
         allFacts += f["text"].toString() + ' ' + f["task"].toString() + '\n';
     QSet<QString> cited;
     // A point survives only with at least one real fact behind it; its
     // citations become the facts' transcript lines.
-    auto resolve = [&](const QJsonObject &p, QJsonObject *out) {
+    auto resolve = [&](const QJsonValue &v, QJsonObject *out) {
+        // "byref": a fact's id alone stands for the fact, in its own words.
+        QJsonObject p = v.toObject();
+        if (v.isString()) {
+            const QJsonObject f = refs.value(v.toString());
+            QString text = f["text"].toString();
+            if (f.contains("task")) {
+                text = f["task"].toString();
+                if (!f["owner"].toString().isEmpty())
+                    text = f["owner"].toString() + ": " + text;
+                if (!f["due"].toString().isEmpty())
+                    text += " (" + f["due"].toString() + ")";
+            } else if (f.contains("date")) {
+                text = f["date"].toString() + ": " + text;
+            }
+            p = QJsonObject{{"text", text}, {"refs", QJsonArray{v.toString()}}};
+        }
         QString facts;
         for (const auto r : p["refs"].toArray())
             facts += refs.value(r.toString())["text"].toString() + ' ' + refs.value(r.toString())["task"].toString();
@@ -543,7 +830,7 @@ QJsonObject validateSynthesis(const QJsonObject &raw, const QHash<QString, QJson
     QJsonArray essentials;
     for (const auto v : raw["essentials"].toArray()) {
         QJsonObject p;
-        if (essentials.size() < 5 && resolve(v.toObject(), &p))
+        if (essentials.size() < 5 && resolve(v, &p))
             essentials.append(p);
     }
     out["essentials"] = essentials;
@@ -557,7 +844,7 @@ QJsonObject validateSynthesis(const QJsonObject &raw, const QHash<QString, QJson
         QJsonArray points;
         for (const auto pv : t["points"].toArray()) {
             QJsonObject p;
-            if (resolve(pv.toObject(), &p))
+            if (resolve(pv, &p))
                 points.append(p);
         }
         // A point resting only on facts another point under the same heading
@@ -571,7 +858,7 @@ QJsonObject validateSynthesis(const QJsonObject &raw, const QHash<QString, QJson
         QJsonArray distinct;
         for (int i = 0; i < points.size(); ++i) {
             const QSet<QString> mine = idSet(points[i].toObject());
-            bool covered = false;
+            bool covered = isRestatement(points[i].toObject(), points);
             for (int j = 0; j < points.size() && !covered; ++j) {
                 if (i == j)
                     continue;
@@ -726,6 +1013,20 @@ bool isFollowUp(const QJsonObject &item, const QString &text)
 }
 }  // namespace
 
+// Line numbers the model sometimes copies into the text (", sources: [8][9]",
+// "(lines 3-5)"): the notes show the times instead.
+QString dropLineMentions(QString text)
+{
+    static const QRegularExpression mentions(
+        R"(\s*[,;]?\s*\(?\b(?:sources?|refs?)\s*:\s*(?:\[\s*\d+(?:\s*,\s*\d+)*\s*\]\s*)+\)?)"
+        R"(|\s*[,;]?\s*\(?\b(?:sources?|refs?)\s*:\s*\d+(?:\s*,\s*\d+)*\)?)"
+        R"(|\s*\((?:lines?|sources?)\s*\d+(?:\s*[-–,]\s*\d+)*\))"
+        R"(|\s*(?:\[\d+(?:\s*,\s*\d+)*\]\s*)+(?=[.\s]*$))",
+        QRegularExpression::CaseInsensitiveOption);
+    text.remove(mentions);
+    return text.trimmed();
+}
+
 QJsonObject validateSection(const QJsonObject &raw, const std::vector<Line> &section,
                             const std::vector<Line> &all, Stats *stats)
 {
@@ -751,7 +1052,7 @@ QJsonObject validateSection(const QJsonObject &raw, const std::vector<Line> &sec
                     seen.insert(id);
                 }
             }
-            const QString text = itemText(item).trimmed();
+            const QString text = dropLineMentions(itemText(item));
             if (sources.isEmpty() || text.isEmpty()) {
                 if (stats)
                     stats->dropped++;
@@ -986,7 +1287,7 @@ points ::= "[" ws ( point ( "," ws point ){0,2} )? ws "]"
 point ::= "{" ws "\"text\":" ws short "," ws "\"sources\":" ws cids ws "}"
 cids ::= "[" ws id ( "," ws id ){0,2} ws "]"
 short ::= "\"" char{0,240} "\""
-)") + kCommonRules;
+)") + commonRules();
 }
 
 QString liveAskSystemPrompt()

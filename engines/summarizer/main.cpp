@@ -32,6 +32,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <memory>
 #include <numeric>
 #include <vector>
 
@@ -138,19 +139,22 @@ public:
     // `timeLimitSeconds` (0 = none) bounds the writing, not the reading: a
     // step that runs out of time gives up and the caller falls back.
     QJsonObject generate(const QString &system, const QString &user, const QString &grammar, int maxTokens,
-                         const std::function<void(double)> &onProgress, QString *error, int timeLimitSeconds = 0)
+                         const std::function<void(double)> &onProgress, QString *error, int timeLimitSeconds = 0,
+                         const notes::JsonShape *shape = nullptr)
     {
         m_decodeFailed = false;
-        QJsonObject result = generateOnce(system, user, grammar, maxTokens, onProgress, error, timeLimitSeconds);
+        QJsonObject result =
+            generateOnce(system, user, grammar, maxTokens, onProgress, error, timeLimitSeconds, shape);
         if (m_decodeFailed && !g_abort && fallBackToCpu()) {
             m_decodeFailed = false;
-            result = generateOnce(system, user, grammar, maxTokens, onProgress, error, timeLimitSeconds);
+            result = generateOnce(system, user, grammar, maxTokens, onProgress, error, timeLimitSeconds, shape);
         }
         return result;
     }
 
     QJsonObject generateOnce(const QString &system, const QString &user, const QString &grammar, int maxTokens,
-                             const std::function<void(double)> &onProgress, QString *error, int timeLimitSeconds)
+                             const std::function<void(double)> &onProgress, QString *error, int timeLimitSeconds,
+                             const notes::JsonShape *shape)
     {
         const QByteArray sys = system.toUtf8(), usr = user.toUtf8();
         llama_chat_message msgs[2] = {{"system", sys.constData()}, {"user", usr.constData()}};
@@ -221,6 +225,8 @@ public:
 
         const double readSeconds = reading.elapsed() / 1000.0;
         QByteArray out;
+        QJsonArray pieces;  // for the benchmark trace
+        int forcedTokens = 0;
         bool complete = false;
         QElapsedTimer writing;
         writing.start();
@@ -243,6 +249,8 @@ public:
             const int pn = llama_token_to_piece(m_vocab, tok, piece, sizeof(piece), 0, false);
             if (pn > 0)
                 out.append(piece, pn);
+            if (m_trace)
+                pieces.append(QString::fromUtf8(piece, std::max(pn, 0)));
             if (onText)
                 onText(out);
             if (llama_decode(m_ctx, llama_batch_get_one(&tok, 1)) != 0) {
@@ -257,6 +265,26 @@ public:
                 complete = true;
                 break;
             }
+            // What the format forces next (field names, brackets, layout) is
+            // read in one go, like the transcript, instead of written word
+            // by word: the model gets exactly the words it would have written.
+            const int forced = shape ? force(notes::forcedContinuation(QString::fromUtf8(out), *shape), gs, chain,
+                                             &out, m_trace ? &pieces : nullptr)
+                                     : 0;
+            if (forced < 0) {
+                m_decodeFailed = !g_abort;
+                break;
+            }
+            if (forced > 0) {
+                forcedTokens += forced;
+                i += forced;
+                if (onText)
+                    onText(out);
+                if (out.endsWith('}') && QJsonDocument::fromJson(out, &pe).isObject()) {
+                    complete = true;
+                    break;
+                }
+            }
         }
         llama_sampler_free(chain);
         llama_sampler_free(gs);
@@ -266,6 +294,14 @@ public:
                      "summarizer: read %d tokens (%d remembered) in %.1f s (%.0f/s), wrote %d in %.1f s (%.1f/s)\n",
                      n - keep, keep, readSeconds, (n - keep) / std::max(readSeconds, 0.001), written, writeSeconds,
                      written / std::max(writeSeconds, 0.001));
+        if (m_trace) {
+            // bench/notes/run.py: what each step read and wrote, word by word.
+            const QJsonObject t{{"read", n - keep}, {"remembered", keep}, {"readSeconds", readSeconds},
+                                {"written", written}, {"forced", forcedTokens}, {"writeSeconds", writeSeconds},
+                                {"pieces", pieces}};
+            m_trace->write(QJsonDocument(t).toJson(QJsonDocument::Compact) + '\n');
+            m_trace->flush();
+        }
         if (g_abort)
             return {};
         QJsonParseError pe;
@@ -293,11 +329,61 @@ public:
     // urgent part before the rest is written).
     std::function<void(const QByteArray &)> onText;
 
+    // Set AFTERLINE_NOTES_TRACE to a file to record every step (benchmarks).
+    std::unique_ptr<QFile> m_trace = [] {
+        const QString path = qEnvironmentVariable("AFTERLINE_NOTES_TRACE");
+        auto f = std::make_unique<QFile>(path);
+        return !path.isEmpty() && f->open(QIODevice::Append) ? std::move(f) : nullptr;
+    }();
+
 private:
     // The next word: the same choice as filtering the whole vocabulary by the
     // grammar and keeping the 40 likeliest, but the grammar is only checked
     // on the likeliest words until 40 fit (checking all 150,000 took a few
     // percent of the writing time).
+    // Feeds `text` to the model as if it had written it, as far as the
+    // grammar allows, in one batch. Returns the number of words fed, or -1
+    // if the model failed.
+    int force(const QString &text, llama_sampler *grammar, llama_sampler *rest, QByteArray *out, QJsonArray *trace)
+    {
+        if (text.isEmpty())
+            return 0;
+        const QByteArray utf8 = text.toUtf8();
+        std::vector<llama_token> toks(size_t(utf8.size()) + 8);
+        const int n = llama_tokenize(m_vocab, utf8.constData(), int(utf8.size()), toks.data(), int(toks.size()), false,
+                                     false);
+        if (n <= 0)
+            return 0;
+        toks.resize(size_t(n));
+        std::vector<llama_token> fed;
+        for (const llama_token tok : toks) {
+            llama_token_data d{tok, 0.0f, 0.0f};
+            llama_token_data_array a{&d, 1, -1, false};
+            llama_sampler_apply(grammar, &a);
+            if (d.logit == -INFINITY)
+                break;  // the layout differs from what the grammar allows here: the model goes on
+            // The random draw the model would have made for this word, so the
+            // words after it are drawn exactly as without forcing.
+            llama_token_data only{tok, 0.0f, 0.0f};
+            llama_token_data_array one{&only, 1, -1, false};
+            llama_sampler_apply(rest, &one);
+            llama_sampler_accept(grammar, tok);
+            llama_sampler_accept(rest, tok);
+            char piece[256];
+            const int pn = llama_token_to_piece(m_vocab, tok, piece, sizeof(piece), 0, false);
+            if (pn > 0)
+                out->append(piece, pn);
+            if (trace)
+                trace->append(QJsonObject{{"forced", QString::fromUtf8(piece, std::max(pn, 0))}});
+            fed.push_back(tok);
+        }
+        if (fed.empty())
+            return 0;
+        if (llama_decode(m_ctx, llama_batch_get_one(fed.data(), int32_t(fed.size()))) != 0)
+            return -1;
+        return int(fed.size());
+    }
+
     llama_token pick(llama_sampler *grammar, llama_sampler *rest)
     {
         constexpr size_t kTopK = 40;
@@ -697,6 +783,9 @@ int main(int argc, char **argv)
     const int parts = int(sections.size());
     const int steps = parts + (parts > 0 ? 1 : 0);
 
+    // Experiment (bench/notes): the format's fixed parts written by the program.
+    const bool skeleton = qEnvironmentVariable("AFTERLINE_NOTES_EXPERIMENT").split(',').contains("skeleton");
+    const notes::JsonShape extractionShape = notes::extractionShape(), synthesisShape = notes::synthesisShape();
     std::vector<QJsonObject> cleaned;
     notes::Stats stats;
     for (int i = 0; i < parts; ++i) {
@@ -704,7 +793,8 @@ int main(int argc, char **argv)
                                         : QStringLiteral("Writing notes");
         const QJsonObject raw = model.generate(
             notes::extractionSystemPrompt(language) + spelling, notes::extractionUserPrompt(title, i + 1, parts, sections[size_t(i)]),
-            notes::extractionGrammar(), 1800, [&](double f) { progress((i + f) / steps, stage); }, &error);
+            notes::extractionGrammar(), 1800, [&](double f) { progress((i + f) / steps, stage); }, &error, 0,
+            skeleton ? &extractionShape : nullptr);
         if (g_abort) {
             emitEvent({{"type", "cancelled"}});
             return 3;
@@ -740,10 +830,10 @@ int main(int argc, char **argv)
     if (room >= 900) {
         // Bounded in length and time: if the model has not finished
         // organising after a few minutes, the simpler overview is used.
-        const QJsonObject raw = model.generate(synthSystem, synthPrompt, notes::synthesisGrammar(),
+        const QJsonObject raw = model.generate(synthSystem, synthPrompt, notes::synthesisGrammar(refs.keys()),
                                                std::min(2400, room - 32),
                                                [&](double f) { progress((parts + f) / steps, "Organising the notes"); },
-                                               &error, 300);
+                                               &error, 300, skeleton ? &synthesisShape : nullptr);
         if (g_abort) {
             emitEvent({{"type", "cancelled"}});
             return 3;

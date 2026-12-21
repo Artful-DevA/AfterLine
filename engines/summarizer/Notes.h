@@ -44,15 +44,36 @@ QString extractionSystemPrompt(const QString &languageCode);
 QString extractionUserPrompt(const QString &title, int part, int parts, const std::vector<Line> &section);
 QString overviewSystemPrompt(const QString &languageCode);
 QString overviewUserPrompt(const QString &title, const QStringList &sectionSummaries, const QStringList &keyPoints);
+// The fields of a JSON answer, in the order its grammar fixes, so that what
+// the format forces (field names, brackets, the layout) is written by the
+// program instead of word by word by the model. `keys[""]` are the answer's
+// fields; `keys[k]` the fields of the objects in the list under `k`.
+// `types[k]`: 's' text, 'e' one of several words, 'a' list, 'b' true/false,
+// 'n' number.
+struct JsonShape {
+    QHash<QString, QStringList> keys;
+    QHash<QString, char> types;
+};
+JsonShape extractionShape();
+JsonShape synthesisShape();
+// What the format forces next after `text`, the answer so far: once the
+// model has opened the next field's name, the rest of the name and the start
+// of its value. "" when the model has a choice to make there (including its
+// own layout: spaces and line breaks).
+QString forcedContinuation(const QString &text, const JsonShape &shape);
+
 // The synthesis pass: from the extracted, cited facts of the whole meeting
 // to what is worth remembering. The model refers to facts by id (K3, D1, ...)
 // and never to the transcript, so every point keeps its citations.
-QString synthesisGrammar();
+// `ids`: the facts' ids (the "byref" experiment lets only these be cited).
+QString synthesisGrammar(const QStringList &ids = {});
 QString synthesisSystemPrompt(const QString &languageCode);
 // Lists the merged facts with ids; `refs` maps each id to its item.
 QString synthesisUserPrompt(const QString &title, const QJsonObject &merged, QHash<QString, QJsonObject> *refs);
 // Keeps only supported points, resolves ids to transcript citations, and
 // makes sure every key point lands under some heading (nothing is lost).
+// Removes line numbers copied into a note's text (", sources: [8][9]").
+QString dropLineMentions(QString text);
 QJsonObject validateSynthesis(const QJsonObject &raw, const QHash<QString, QJsonObject> &refs);
 // Meeting types the synthesis recognises.
 QStringList meetingTypes();

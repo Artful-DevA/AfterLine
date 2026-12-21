@@ -317,6 +317,41 @@ private Q_SLOTS:
         QCOMPARE(idy["gist"].toString(), QString("Feedback on the pitch."));
         QCOMPARE(idy["essentials"].toArray()[0].toObject()["text"].toString(), QString("Reduce slides to five or fewer."));
         QCOMPARE(idy["essentials"].toArray()[1].toObject()["text"].toString(), QString("Fix the typo in the header"));
+        // By reference: each fact in its own words; a sentence merging
+        // several, once, where the first of them is listed.
+        const QJsonObject byref = notes::validateSynthesis(
+            QJsonObject{{"gist", "A call."},
+                        {"essentials", QJsonArray{"K4", "K3"}},
+                        {"themes", QJsonArray{QJsonObject{{"heading", "Budget"}, {"facts", QJsonArray{"K2", "K1", "K3"}}}}},
+                        {"merge", QJsonArray{QJsonObject{{"text", "Priya judges cost per seat; $15 is budgeted."},
+                                                         {"refs", QJsonArray{"K1", "K3"}}}}}},
+            refs);
+        const QJsonArray ess = byref["essentials"].toArray();
+        QCOMPARE(ess.size(), 2);
+        QCOMPARE(ess[0].toObject()["text"].toString(), QString("Old thin clients have 4 GB of memory"));
+        QCOMPARE(ess[1].toObject()["text"].toString(), QString("Priya judges cost per seat; $15 is budgeted."));
+        const QJsonArray budget = byref["themes"].toArray()[0].toObject()["points"].toArray();
+        QCOMPARE(budget.size(), 2);
+        QCOMPARE(budget[0].toObject()["text"].toString(), refs["K2"]["text"].toString());
+        QCOMPARE(budget[1].toObject()["refs"].toArray(), (QJsonArray{"K1", "K3"}));
+        // A date from the same lines as a point in its theme says it again.
+        QHash<QString, QJsonObject> dated{
+            {"K1", QJsonObject{{"text", "The pilot must run by end of February."}, {"sources", QJsonArray{21, 22}}}},
+            {"T1", QJsonObject{{"date", "end of February"}, {"text", "Pilot deadline."}, {"sources", QJsonArray{22}}}},
+            {"T2", QJsonObject{{"date", "March"}, {"text", "Peak season."}, {"sources", QJsonArray{23}}}}};
+        const QJsonArray when = notes::validateSynthesis(
+            QJsonObject{{"essentials", QJsonArray{"K1"}},
+                        {"themes", QJsonArray{QJsonObject{{"heading", "Timing"}, {"facts", QJsonArray{"K1", "T1", "T2"}}}}},
+                        {"merge", QJsonArray{}}},
+            dated)["themes"].toArray()[0].toObject()["points"].toArray();
+        QCOMPARE(when.size(), 2);
+        QCOMPARE(when[1].toObject()["text"].toString(), QString("March: Peak season."));
+        // Line numbers copied into a fact's text are removed.
+        QCOMPARE(notes::dropLineMentions("Privacy comes first, sources: [8][9][11]"), QString("Privacy comes first"));
+        QCOMPARE(notes::dropLineMentions("Ten dispatchers (lines 24-26) for three weeks."),
+                 QString("Ten dispatchers for three weeks."));
+        QCOMPARE(notes::dropLineMentions("Costs $15 per seat [18]."), QString("Costs $15 per seat."));
+        QCOMPARE(notes::dropLineMentions("Version [2] of the plan"), QString("Version [2] of the plan"));
         QCOMPARE(notes::validateSynthesis(QJsonObject{{"meeting_type", "feedback_session"}}, refs)["meeting_type"].toString(),
                  QString("feedback_session"));
         // An unknown type is not trusted.
@@ -711,6 +746,47 @@ private Q_SLOTS:
             {{"points", QJsonArray{point("Press kit on the 12th.", 2), point("Launch on the 19th.", 1)}}}, lines);
         QVERIFY(r["points"].toArray()[0].toObject()["quoted"].toBool());
         QVERIFY(!r["points"].toArray()[1].toObject().contains("quoted"));
+    }
+
+    // What the notes format forces is written by the program, in the
+    // model's own layout; wherever the model has a choice, nothing is forced.
+    void forcesOnlyWhatTheFormatFixes()
+    {
+        const notes::JsonShape shape = notes::extractionShape();
+        auto f = [&](const QString &t) { return notes::forcedContinuation(t, shape); };
+        // Nothing until the model opens a field's name, in its own layout.
+        QVERIFY(f("").isEmpty());
+        QVERIFY(f("{\n  ").isEmpty());
+        QCOMPARE(f("{\n  \""), QString("summary\": \""));
+        QVERIFY(f("{\n  \"summary\": \"We met").isEmpty());  // writing text
+        QVERIFY(f("{\n  \"summary\": \"We met.\"").isEmpty());
+        QVERIFY(f("{\n  \"summary\": \"We met.\",\n  ").isEmpty());
+        QCOMPARE(f("{\n  \"summary\": \"We met.\",\n  \""), QString("key_points\":"));
+        const QString list = "{\n  \"summary\": \"We met.\",\n  \"key_points\": [";
+        QVERIFY(f(list).isEmpty());  // a first point, or none
+        QVERIFY(f(list + "\n    {").isEmpty());
+        QCOMPARE(f(list + "\n    {\""), QString("text\": \""));
+        QCOMPARE(f(list + "{\"text\": \"A \\\"quoted\\\" word.\", \""), QString("sources\":"));
+        QVERIFY(f(list + "{\"text\": \"A.\", \"sources\": [5").isEmpty());
+        QVERIFY(f(list + "{\"text\": \"A.\", \"sources\": [5]").isEmpty());  // the model closes it
+        QCOMPARE(f(list + "], \""), QString("decisions\":"));
+        // Tasks: a true/false field, then text again.
+        const QString task = "{\"summary\": \"\", \"key_points\": [], \"decisions\": [], \"action_items\": [{\"task\": \"Go\", \"";
+        QCOMPARE(f(task), QString("follow_up\":"));
+        QVERIFY(f(task + "follow_up\": tru").isEmpty());
+        QCOMPARE(f(task + "follow_up\": true, \""), QString("owner\": \""));
+        // The end of the answer: the model closes it.
+        QVERIFY(f("{\"summary\": \"\", \"key_points\": [], \"decisions\": [], \"action_items\": [], "
+                  "\"open_questions\": [], \"dates\": []")
+                    .isEmpty());
+        // The organising answer: a theme's points are a list of their own.
+        const notes::JsonShape synth = notes::synthesisShape();
+        QCOMPARE(notes::forcedContinuation("{\"who\": \"A\", \"meeting_type\": \"other\",\n  \"", synth),
+                 QString("title\": \""));
+        QCOMPARE(notes::forcedContinuation("{\"who\": \"\", \"meeting_type\": \"other\", \"title\": \"\", \"gist\": "
+                                           "\"\", \"essentials\": [], \"themes\": [{\"heading\": \"Money\", \"",
+                                           synth),
+                 QString("points\":"));
     }
 
     // The urgent part is shown as soon as it is written, before the rest.
