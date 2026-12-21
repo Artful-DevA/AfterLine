@@ -965,8 +965,8 @@ QString catchUpSystemPrompt()
            "empty.\n"
            "- now: what is being talked about right now, in one short sentence.\n"
            "- points: at most 3 things in these lines worth knowing (decisions, numbers, tasks, dates; when "
-           "something was corrected, only the corrected version), each one short sentence. The line numbers go in "
-           "sources, never in the text.\n"
+           "something was corrected, only the corrected version), each one short sentence. Dates and numbers "
+           "exactly as said; never work one out. The line numbers go in sources, never in the text.\n"
            "Use only what the transcript says. Never guess or invent a request; when in doubt, \"unclear\". Write "
            "in the language of the transcript.";
 }

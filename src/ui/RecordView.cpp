@@ -32,7 +32,7 @@ using audio::CaptureStream;
 
 namespace {
 // How far back Catch me up looks (measured with bench/catchup).
-constexpr double kCatchUpSeconds = 120;
+constexpr double kCatchUpSeconds = 60;
 
 QWidget *card(QWidget *parent = nullptr)
 {
@@ -475,8 +475,8 @@ QWidget *RecordView::buildRecording()
     lh->addStretch();
     m_catchUpButton = new QPushButton(icon("sparkles"), tr("Catch me up"));
     m_catchUpButton->setObjectName("SmallButton");
-    m_catchUpButton->setToolTip(tr("Zoned out? What is going on in the last few minutes, and whether someone asked "
-                                   "you something (Ctrl+K)"));
+    m_catchUpButton->setToolTip(tr("Zoned out? What is going on in the last minute, and whether someone asked you "
+                                   "something (Ctrl+K)"));
     m_catchUpButton->setCursor(Qt::PointingHandCursor);
     lh->addWidget(m_catchUpButton);
     lh->addSpacing(8);
@@ -599,8 +599,9 @@ void RecordView::askCatchUp(const QString &question)
         setCatchUpText(why);
         return;
     }
-    // The button looks at the last two minutes: enough to know who was asked
-    // what, and short enough to answer while it still matters. A question
+    // The button looks at the last minute: in bench/catchup it found who was
+    // asked what more often than 30 seconds or 2 minutes, and answers sooner
+    // than 2 minutes. A question
     // looks at as much of the meeting as fits (newest first, about 16,000
     // characters).
     QVector<LiveLine> picked;
@@ -702,14 +703,16 @@ QString RecordView::catchUpUrgentHtml(const QJsonObject &urgent) const
     }
     if (directed == "someone_else")
         return para(QString("<span style='color:%1'>%2</span><br>%3")
-                        .arg(muted, tr("Nobody asked you anything. Someone else was asked:"), request)) +
+                        .arg(muted, tr("No direct request to you identified. A request to someone else:"), request)) +
                source;
     if (directed == "unclear")
         return para(QString("<b>%1</b><br>%2")
-                        .arg(tr("Someone was asked something, but it isn't clear who:"), request)) +
+                        .arg(tr("A request, but it isn't clear who it is for:"), request)) +
                source;
+    // The model can miss a request, so this never says there was none.
     return para(QString("<span style='color:%1'>%2</span>")
-                    .arg(muted, tr("Nobody asked you anything in the last two minutes.")));
+                    .arg(muted, tr("No direct request identified in the last %n second(s).", nullptr,
+                                   int(kCatchUpSeconds))));
 }
 
 void RecordView::showCatchUpUrgent(const QString &requestId, const QJsonObject &urgent)

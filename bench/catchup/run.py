@@ -86,6 +86,8 @@ def main():
                   f"{'' if words_ok else ' (words)'}{' INVENTED' if invented else ''}"
                   f"  urgent {urgent_at or total:5.1f}s  all {total:5.1f}s  | {answer.get('request', '')}",
                   flush=True)
+            if not words_ok:
+                print(f"        words checked: {text}", flush=True)
     print()
     for w, s in summary.items():
         if not s["cases"]:
