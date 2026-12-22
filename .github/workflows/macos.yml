@@ -24,6 +24,10 @@ on:
         description: Put the DMG on a GitHub pre-release for testers
         type: boolean
         default: false
+      time_meeting:
+        description: Time a whole 30-minute meeting with the default models (Balanced speech, Qwen3 4B)
+        type: boolean
+        default: false
   workflow_call:
 
 # A release (called from Packages) never shares a group with a plain build.
@@ -62,6 +66,25 @@ jobs:
           tests/get-test-models.sh models
           python3 tests/gpu_check.py --engines dist/AfterLine.app/Contents/MacOS/engines \
             --whisper models/ggml-base-q5_1.bin --vad models/ggml-silero-v6.2.0.bin --llm models/Qwen3-0.6B-Q8_0.gguf
+      # By hand only: real timings for a whole meeting, on this machine's Metal
+      # graphics. The meeting is EN2002b from the AMI Meeting Corpus (CC BY 4.0),
+      # about 30 minutes, four people.
+      - name: Time a whole meeting
+        if: github.event_name == 'workflow_dispatch' && inputs.time_meeting
+        run: |
+          brew install opus-tools
+          curl -fsSL --retry 3 -o models/ggml-small-q5_1.bin \
+            https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin
+          curl -fsSL --retry 3 -o models/Qwen3-4B-Instruct-2507-Q4_K_M.gguf \
+            https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf
+          curl -fsSL --retry 3 -o meeting.wav \
+            https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/EN2002b/audio/EN2002b.Mix-Headset.wav
+          opusenc --quiet meeting.wav meeting.opus
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+          python3 tests/gpu_check.py --engines dist/AfterLine.app/Contents/MacOS/engines \
+            --whisper models/ggml-small-q5_1.bin --vad models/ggml-silero-v6.2.0.bin \
+            --llm models/Qwen3-4B-Instruct-2507-Q4_K_M.gguf --meeting meeting.opus --report meeting-report.txt
+          cat meeting-report.txt
       - uses: actions/upload-artifact@v4
         with:
           name: macos-dmg
