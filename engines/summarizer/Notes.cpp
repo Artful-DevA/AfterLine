@@ -1132,6 +1132,35 @@ QJsonObject catchUpUrgentSoFar(const QByteArray &partial, const QJsonArray &line
     return doc.isObject() ? validateCatchUpUrgent(doc.object(), lines) : QJsonObject();
 }
 
+// The words of four letters or more a text is about, cut to five letters
+// ("moved" and "moves" alike).
+static QSet<QString> contentWords(const QString &text)
+{
+    static const QSet<QString> common{
+        "that", "this", "with", "from", "will", "have", "been", "they", "their", "about", "there", "would",
+        "should", "could", "also", "into", "than", "then", "them", "were", "what", "when", "which", "some", "more",
+        "your", "just", "like", "know", "okay", "yeah", "really", "going", "want", "wants", "need", "needs",
+        "said", "says", "asks", "asked", "talk", "talks", "talking", "discuss", "discussed", "discussing",
+        "conversation", "meeting", "being", "someone", "something", "currently", "right", "now"};
+    static const QRegularExpression word(R"(\b\w{4,}\b)", QRegularExpression::UseUnicodePropertiesOption);
+    QSet<QString> words;
+    for (auto it = word.globalMatch(text.toLower()); it.hasNext();) {
+        const QString w = it.next().captured(0);
+        if (!common.contains(w))
+            words.insert(w.left(5));
+    }
+    return words;
+}
+
+// Text that has words of its own and shares none of them with what it rests
+// on is about something else (a small model can copy its instructions'
+// example).
+static bool offTopic(const QString &text, const QString &source)
+{
+    const QSet<QString> words = contentWords(text);
+    return !words.isEmpty() && !words.intersects(contentWords(source));
+}
+
 QJsonObject validateCatchUp(const QJsonObject &raw, const QJsonArray &lines)
 {
     const int lineCount = int(lines.size());
@@ -1157,7 +1186,8 @@ QJsonObject validateCatchUp(const QJsonObject &raw, const QJsonArray &lines)
         for (const auto n : sources)
             said << lines[n.toInt() - 1].toObject()["text"].toString().simplified();
         const QSet<QString> backed = numbersIn(said.join(' '), false);
-        bool supported = true;
+        // Nor is a point whose words the lines do not use at all.
+        bool supported = !offTopic(text, said.join(' '));
         for (const QString &n : numbersIn(text, true))
             supported = supported && backed.contains(n);
         if (supported)
@@ -1166,7 +1196,12 @@ QJsonObject validateCatchUp(const QJsonObject &raw, const QJsonArray &lines)
             points.append(QJsonObject{{"text", said.join(" … ")}, {"sources", sources}, {"quoted", true}});
     }
     QJsonObject out = validateCatchUpUrgent(raw, lines);
-    out["now"] = meaningful(raw["now"].toString());
+    // What is being talked about now must be in the lines somewhere.
+    QString all;
+    for (const auto l : lines)
+        all += l.toObject()["text"].toString() + ' ';
+    const QString now = meaningful(raw["now"].toString());
+    out["now"] = offTopic(now, all) ? QString() : now;
     out["points"] = points;
     return out;
 }
