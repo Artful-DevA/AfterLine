@@ -70,7 +70,7 @@ jobs:
       # graphics. The meeting is EN2002b from the AMI Meeting Corpus (CC BY 4.0),
       # about 30 minutes, four people.
       - name: Time a whole meeting
-        if: github.event_name == 'workflow_dispatch' && inputs.time_meeting
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.time_meeting }}
         run: |
           brew install opus-tools
           curl -fsSL --retry 3 -o models/ggml-small-q5_1.bin \
