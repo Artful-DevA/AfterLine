@@ -38,6 +38,9 @@ std::vector<std::vector<Line>> chunk(const std::vector<Line> &lines,
 
 QString languageName(const QString &code);
 QString extractionGrammar();
+QString extractionGrammarText();  // without experiments
+// Line numbers as a list, or as text with ranges ("4, 9-11").
+QJsonArray lineNumbers(const QJsonValue &sources);
 QString overviewGrammar();
 QString askGrammar();
 QString extractionSystemPrompt(const QString &languageCode);

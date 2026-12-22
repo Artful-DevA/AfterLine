@@ -197,6 +197,16 @@ static QString commonRules()
 
 QString extractionGrammar()
 {
+    // "ranges": line numbers as a short text, runs written as ranges
+    // ("12-15, 18"): every digit and ", " is a word the model writes.
+    if (experiment("ranges"))
+        return extractionGrammarText().replace(R"(ws ids ws "}")", R"(ws spans ws "}")") +
+               "spans ::= \"\\\"\" span ( \", \" span ){0,3} \"\\\"\"\nspan ::= id ( \"-\" id )?\n";
+    return extractionGrammarText();
+}
+
+QString extractionGrammarText()
+{
     return QString(R"(root ::= "{" ws "\"summary\":" ws string "," ws "\"key_points\":" ws keypoints "," ws "\"decisions\":" ws points "," ws "\"action_items\":" ws actions "," ws "\"open_questions\":" ws points "," ws "\"dates\":" ws dates ws "}"
 keypoints ::= "[" ws ( point ( "," ws point ){0,11} )? ws "]"
 points ::= "[" ws ( point ( "," ws point ){0,7} )? ws "]"
@@ -225,7 +235,7 @@ QString extractionSystemPrompt(const QString &languageCode)
         "You write meeting notes from a transcript. Each transcript line starts with [#number time speaker].\n"
         "Rules:\n"
         "- Use only what is said in the transcript. Never invent names, tasks, decisions, dates or deadlines.\n"
-        "- Every item must cite the line numbers that support it in \"sources\".\n"
+        "%2"
         "- key_points: the points that matter most in this part (at most 12; fewer is fine), each a specific, "
         "self-contained statement that keeps the numbers, names, examples, reasons and advice (\"Missed handoffs cost an $8,000 late-delivery penalty "
         "last month\", not \"Handoffs were discussed\").\n"
@@ -247,7 +257,12 @@ QString extractionSystemPrompt(const QString &languageCode)
         "is addressed or mentioned by it.\n"
         "- The transcript comes from speech recognition and may contain errors; do not repeat obvious mistakes.\n"
         "- Write everything in %1. Be concise.")
-        .arg(languageName(languageCode));
+        .arg(languageName(languageCode),
+             experiment("ranges")
+                 ? QStringLiteral("- Every item must cite the line numbers that support it in \"sources\", as text: "
+                                  "consecutive lines as a range (\"12-15\"), others separated by commas "
+                                  "(\"4, 9-11\").\n")
+                 : QStringLiteral("- Every item must cite the line numbers that support it in \"sources\".\n"));
 }
 
 QString extractionUserPrompt(const QString &title, int part, int parts, const std::vector<Line> &section)
@@ -402,6 +417,8 @@ JsonShape extractionShape()
     for (const char *k : {"key_points", "decisions", "action_items", "open_questions", "dates", "sources"})
         s.types[k] = 'a';
     s.types["follow_up"] = 'b';
+    if (experiment("ranges"))
+        s.types["sources"] = 's';
     return s;
 }
 
@@ -1079,6 +1096,24 @@ QString dropLineMentions(QString text)
     return text.trimmed();
 }
 
+QJsonArray lineNumbers(const QJsonValue &sources)
+{
+    if (!sources.isString())
+        return sources.toArray();
+    // "4, 9-11": a range counts for at most 10 lines, so a citation stays
+    // a citation.
+    QJsonArray out;
+    static const QRegularExpression span(R"((\d+)\s*(?:-\s*(\d+))?)");
+    for (auto it = span.globalMatch(sources.toString()); it.hasNext();) {
+        const auto m = it.next();
+        const int from = m.captured(1).toInt();
+        const int to = m.captured(2).isEmpty() ? from : m.captured(2).toInt();
+        for (int n = from; n <= to && n < from + 10; ++n)
+            out.append(n);
+    }
+    return out;
+}
+
 QJsonObject validateSection(const QJsonObject &raw, const std::vector<Line> &section,
                             const std::vector<Line> &all, Stats *stats)
 {
@@ -1097,7 +1132,7 @@ QJsonObject validateSection(const QJsonObject &raw, const std::vector<Line> &sec
             QJsonObject item = v.toObject();
             QJsonArray sources;
             QSet<int> seen;
-            for (const auto s : item["sources"].toArray()) {
+            for (const auto s : lineNumbers(item["sources"])) {
                 const int id = s.toInt(-1);
                 if (valid.contains(id) && !seen.contains(id)) {
                     sources.append(id);

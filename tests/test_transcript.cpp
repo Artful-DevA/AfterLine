@@ -361,6 +361,12 @@ private Q_SLOTS:
             dated)["themes"].toArray()[0].toObject()["points"].toArray();
         QCOMPARE(when.size(), 2);
         QCOMPARE(when[1].toObject()["text"].toString(), QString("March: Peak season."));
+        // Line numbers written as text with ranges become the usual list;
+        // a range counts for at most ten lines.
+        QCOMPARE(notes::lineNumbers(QJsonValue("4, 9-11")), (QJsonArray{4, 9, 10, 11}));
+        QCOMPARE(notes::lineNumbers(QJsonValue("12")), (QJsonArray{12}));
+        QCOMPARE(notes::lineNumbers(QJsonValue("1-50")).size(), 10);
+        QCOMPARE(notes::lineNumbers(QJsonArray{3, 5}), (QJsonArray{3, 5}));
         // Line numbers copied into a fact's text are removed.
         QCOMPARE(notes::dropLineMentions("Privacy comes first, sources: [8][9][11]"), QString("Privacy comes first"));
         QCOMPARE(notes::dropLineMentions("Ten dispatchers (lines 24-26) for three weeks."),
