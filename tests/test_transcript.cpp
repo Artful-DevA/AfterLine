@@ -669,7 +669,7 @@ private Q_SLOTS:
             QJsonObject{{"text", "A."}, {"sources", QJsonArray{1}}},
             QJsonObject{{"text", "B."}, {"sources", QJsonArray{3}}},
             QJsonObject{{"text", "C."}, {"sources", QJsonArray{3}}}};
-        const QJsonArray lines{QJsonObject{{"start", 1.0}, {"source", "computer"}, {"text", "Hi."}},
+        const QJsonArray lines{QJsonObject{{"start", 1.0}, {"source", "computer"}, {"text", "Hi, about the budget."}},
                                QJsonObject{{"start", 5.0}, {"source", "microphone"}, {"text", "Can you check?"}},
                                QJsonObject{{"start", 9.0}, {"source", "computer"}, {"text", " Can you send it?"}}};
         const QJsonObject r = notes::validateCatchUp({{"directed", "nobody"},
@@ -761,6 +761,24 @@ private Q_SLOTS:
             {{"points", QJsonArray{point("Press kit on the 12th.", 2), point("Launch on the 19th.", 1)}}}, lines);
         QVERIFY(r["points"].toArray()[0].toObject()["quoted"].toBool());
         QVERIFY(!r["points"].toArray()[1].toObject().contains("quoted"));
+        // A point about something the lines never mention (a small model
+        // copying its instructions' example) shows the lines instead; so
+        // does a "now" no line is about. Points in other words still count.
+        const QJsonArray jfk{
+            QJsonObject{{"start", 0.0}, {"source", "computer"}, {"text", "And so my fellow Americans,"}},
+            QJsonObject{{"start", 3.0}, {"source", "computer"}, {"text", "ask not what your country can do for you."}}};
+        const QJsonObject copied = notes::validateCatchUp(
+            {{"directed", "nobody"}, {"now", "The conversation is about discussing the budget."},
+             {"points", QJsonArray{point("You ask me to confirm the budget by Friday.", 2),
+                                   point("A call to Americans about their country.", 2)}}},
+            jfk);
+        QCOMPARE(copied["now"].toString(), QString());
+        const QJsonArray cp = copied["points"].toArray();
+        QCOMPARE(cp[0].toObject()["text"].toString(), QString("ask not what your country can do for you."));
+        QVERIFY(cp[0].toObject()["quoted"].toBool());
+        QVERIFY(!cp[1].toObject().contains("quoted"));
+        QCOMPARE(notes::validateCatchUp({{"now", "Americans and their country."}}, jfk)["now"].toString(),
+                 QString("Americans and their country."));
     }
 
     // What the notes format forces is written by the program, in the

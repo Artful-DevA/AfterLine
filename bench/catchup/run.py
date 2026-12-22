@@ -7,6 +7,7 @@ model reads), runs the notes engine as AfterLine does and checks:
   - who the latest open request is for (you / someone else / unclear / nobody);
   - invented personal tasks: "you" where the case does not allow it. Must be 0.
   - words the request or points must (not) contain;
+  - points shown as the transcript's own words, and answers without "now";
   - seconds until the urgent part arrived, and until the whole answer.
 
     python3 bench/catchup/run.py --summarizer <afterline-summarizer> --model <Qwen3-4B .gguf> \\
@@ -59,7 +60,8 @@ def main():
     windows = [int(w) for w in args.windows.split(",")]
     # Load the model once so the first timing is not a cold start.
     run(args, [{"start": 0, "source": "computer", "text": "Hello everyone."}])
-    summary = {w: {"right": 0, "invented": 0, "words": 0, "cases": 0, "urgent": [], "total": []} for w in windows}
+    summary = {w: {"right": 0, "invented": 0, "words": 0, "cases": 0, "urgent": [], "total": [],
+                   "points": 0, "quoted": 0, "no_now": 0} for w in windows}
     for w in windows:
         for c in cases:
             if args.only and c["name"] != args.only:
@@ -82,12 +84,20 @@ def main():
             s["words"] += words_ok
             s["urgent"].append(urgent_at or total)
             s["total"].append(total)
+            quoted = [p["text"] for p in answer.get("points", []) if p.get("quoted")]
+            s["points"] += len(answer.get("points", []))
+            s["quoted"] += len(quoted)
+            s["no_now"] += not answer.get("now")
             print(f"{w:4d}s  {c['name']:38s} {'ok ' if ok else 'NO '} {directed:13s}"
                   f"{'' if words_ok else ' (words)'}{' INVENTED' if invented else ''}"
                   f"  urgent {urgent_at or total:5.1f}s  all {total:5.1f}s  | {answer.get('request', '')}",
                   flush=True)
             if not words_ok:
                 print(f"        words checked: {text}", flush=True)
+            for q in quoted:
+                print(f"        quoted: {q}", flush=True)
+            if not answer.get("now"):
+                print("        no \"now\"", flush=True)
     print()
     for w, s in summary.items():
         if not s["cases"]:
@@ -95,7 +105,8 @@ def main():
         u = sorted(s["urgent"])
         print(f"window {w:3d}s: right {s['right']}/{s['cases']}, invented personal tasks {s['invented']}, "
               f"words {s['words']}/{s['cases']}, urgent part median {u[len(u) // 2]:.0f}s (max {u[-1]:.0f}s), "
-              f"whole answer median {sorted(s['total'])[len(u) // 2]:.0f}s")
+              f"whole answer median {sorted(s['total'])[len(u) // 2]:.0f}s, "
+              f"points quoted {s['quoted']}/{s['points']}, without \"now\" {s['no_now']}")
     sys.exit(1 if any(s["invented"] for s in summary.values()) else 0)
 
 
