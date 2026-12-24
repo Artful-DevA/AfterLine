@@ -800,8 +800,11 @@ int main(int argc, char **argv)
     for (int i = 0; i < parts; ++i) {
         const QString stage = parts > 1 ? QString("Writing notes (part %1 of %2)").arg(i + 1).arg(parts)
                                         : QStringLiteral("Writing notes");
-        const QJsonObject raw = model.generate(
-            notes::extractionSystemPrompt(language) + spelling, notes::extractionUserPrompt(title, i + 1, parts, sections[size_t(i)]),
+        const bool local = notes::localLineNumbers();
+        const auto &section = sections[size_t(i)];
+        QJsonObject raw = model.generate(
+            notes::extractionSystemPrompt(language) + spelling,
+            notes::extractionUserPrompt(title, i + 1, parts, local ? notes::numberedFromOne(section) : section),
             notes::extractionGrammar(), 1800, [&](double f) { progress((i + f) / steps, stage); }, &error, 0,
             skeleton ? &extractionShape : nullptr);
         if (g_abort) {
@@ -814,7 +817,9 @@ int main(int argc, char **argv)
             stats.dropped++;
             continue;
         }
-        cleaned.push_back(notes::validateSection(raw, sections[size_t(i)], lines, &stats));
+        if (local)
+            raw = notes::withSectionLineNumbers(raw, section);
+        cleaned.push_back(notes::validateSection(raw, section, lines, &stats));
     }
     if (cleaned.empty())
         fail(error.isEmpty() ? QStringLiteral("No notes could be generated.") : error);

@@ -1200,6 +1200,40 @@ QJsonArray lineNumbers(const QJsonValue &sources)
     return out;
 }
 
+bool localLineNumbers()
+{
+    return experiment("local");
+}
+
+std::vector<Line> numberedFromOne(const std::vector<Line> &section)
+{
+    std::vector<Line> out = section;
+    for (size_t i = 0; i < out.size(); ++i)
+        out[i].id = int(i) + 1;
+    return out;
+}
+
+QJsonObject withSectionLineNumbers(const QJsonObject &raw, const std::vector<Line> &section)
+{
+    QJsonObject out = raw;
+    for (const char *key : kListKeys) {
+        QJsonArray items;
+        for (const auto v : raw[key].toArray()) {
+            QJsonObject item = v.toObject();
+            QJsonArray sources;
+            for (const auto n : lineNumbers(item["sources"])) {
+                const int i = n.toInt(0);
+                if (i >= 1 && i <= int(section.size()))
+                    sources.append(section[size_t(i - 1)].id);
+            }
+            item["sources"] = sources;
+            items.append(item);
+        }
+        out[key] = items;
+    }
+    return out;
+}
+
 QJsonObject validateSection(const QJsonObject &raw, const std::vector<Line> &section,
                             const std::vector<Line> &all, Stats *stats)
 {

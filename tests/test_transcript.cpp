@@ -866,6 +866,22 @@ private Q_SLOTS:
     }
 
     // The urgent part is shown as soon as it is written, before the rest.
+    void sectionLineNumbersMapBack()
+    {
+        std::vector<notes::Line> section = {{340, 0, "computer", "a"}, {342, 1, "computer", "b"}, {343, 2, "microphone", "c"}};
+        const auto local = notes::numberedFromOne(section);
+        QCOMPARE(local[0].id, 1);
+        QCOMPARE(local[2].id, 3);
+        QCOMPARE(local[2].text, QString("c"));
+        QJsonObject raw{{"summary", "s"},
+                        {"key_points", QJsonArray{QJsonObject{{"text", "x"}, {"sources", QJsonArray{1, 3, 9}}}}},
+                        {"decisions", QJsonArray{QJsonObject{{"text", "y"}, {"sources", "2-3"}}}}};
+        const QJsonObject out = notes::withSectionLineNumbers(raw, section);
+        QCOMPARE(out["key_points"].toArray()[0].toObject()["sources"].toArray(), (QJsonArray{340, 343}));
+        QCOMPARE(out["decisions"].toArray()[0].toObject()["sources"].toArray(), (QJsonArray{342, 343}));
+        QCOMPARE(out["key_points"].toArray()[0].toObject()["text"].toString(), QString("x"));
+    }
+
     void catchUpUrgentPartArrivesFirst()
     {
         const QJsonArray lines{QJsonObject{{"start", 3.0}, {"source", "computer"}, {"text", "Can you send it?"}}};
