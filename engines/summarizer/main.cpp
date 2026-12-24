@@ -221,7 +221,10 @@ public:
         llama_sampler *chain = llama_sampler_chain_init(llama_sampler_chain_default_params());
         llama_sampler_chain_add(chain, llama_sampler_init_penalties(llama_vocab_n_tokens(m_vocab), 256, 1.1f, 0.0f, 0.0f));
         llama_sampler_chain_add(chain, llama_sampler_init_temp(0.2f));
-        llama_sampler_chain_add(chain, llama_sampler_init_dist(42));
+        // The benchmark can vary the draw (AFTERLINE_NOTES_SEED) to see how much
+        // results move between runs; the app always uses the same one.
+        static const uint32_t seed = uint32_t(qEnvironmentVariableIntValue("AFTERLINE_NOTES_SEED"));
+        llama_sampler_chain_add(chain, llama_sampler_init_dist(seed ? seed : 42));
 
         const double readSeconds = reading.elapsed() / 1000.0;
         QByteArray out;
@@ -804,7 +807,7 @@ int main(int argc, char **argv)
         const auto &section = sections[size_t(i)];
         QJsonObject raw = model.generate(
             notes::extractionSystemPrompt(language) + spelling,
-            notes::extractionUserPrompt(title, i + 1, parts, local ? notes::numberedFromOne(section) : section),
+            notes::extractionUserPrompt(title, i + 1, parts, local ? notes::numberedFromZero(section) : section),
             notes::extractionGrammar(), 1800, [&](double f) { progress((i + f) / steps, stage); }, &error, 0,
             skeleton ? &extractionShape : nullptr);
         if (g_abort) {

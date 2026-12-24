@@ -1205,11 +1205,11 @@ bool localLineNumbers()
     return experiment("local");
 }
 
-std::vector<Line> numberedFromOne(const std::vector<Line> &section)
+std::vector<Line> numberedFromZero(const std::vector<Line> &section)
 {
     std::vector<Line> out = section;
     for (size_t i = 0; i < out.size(); ++i)
-        out[i].id = int(i) + 1;
+        out[i].id = int(i);  // from 0, as transcripts are
     return out;
 }
 
@@ -1222,9 +1222,9 @@ QJsonObject withSectionLineNumbers(const QJsonObject &raw, const std::vector<Lin
             QJsonObject item = v.toObject();
             QJsonArray sources;
             for (const auto n : lineNumbers(item["sources"])) {
-                const int i = n.toInt(0);
-                if (i >= 1 && i <= int(section.size()))
-                    sources.append(section[size_t(i - 1)].id);
+                const int i = n.toInt(-1);
+                if (i >= 0 && i < int(section.size()))
+                    sources.append(section[size_t(i)].id);
             }
             item["sources"] = sources;
             items.append(item);

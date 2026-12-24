@@ -869,13 +869,13 @@ private Q_SLOTS:
     void sectionLineNumbersMapBack()
     {
         std::vector<notes::Line> section = {{340, 0, "computer", "a"}, {342, 1, "computer", "b"}, {343, 2, "microphone", "c"}};
-        const auto local = notes::numberedFromOne(section);
-        QCOMPARE(local[0].id, 1);
-        QCOMPARE(local[2].id, 3);
+        const auto local = notes::numberedFromZero(section);
+        QCOMPARE(local[0].id, 0);
+        QCOMPARE(local[2].id, 2);
         QCOMPARE(local[2].text, QString("c"));
         QJsonObject raw{{"summary", "s"},
-                        {"key_points", QJsonArray{QJsonObject{{"text", "x"}, {"sources", QJsonArray{1, 3, 9}}}}},
-                        {"decisions", QJsonArray{QJsonObject{{"text", "y"}, {"sources", "2-3"}}}}};
+                        {"key_points", QJsonArray{QJsonObject{{"text", "x"}, {"sources", QJsonArray{0, 2, 9}}}}},
+                        {"decisions", QJsonArray{QJsonObject{{"text", "y"}, {"sources", "1-2"}}}}};
         const QJsonObject out = notes::withSectionLineNumbers(raw, section);
         QCOMPARE(out["key_points"].toArray()[0].toObject()["sources"].toArray(), (QJsonArray{340, 343}));
         QCOMPARE(out["decisions"].toArray()[0].toObject()["sources"].toArray(), (QJsonArray{342, 343}));

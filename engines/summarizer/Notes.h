@@ -41,10 +41,10 @@ QString extractionGrammar();
 QString extractionGrammarText();  // without experiments
 // Line numbers as a list, or as text with ranges ("4, 9-11").
 QJsonArray lineNumbers(const QJsonValue &sources);
-// The "local" experiment: a section's lines numbered from 1 for the model
+// The "local" experiment: a section's lines numbered from 0 for the model
 // (short numbers are fewer words to write), and its citations mapped back.
 bool localLineNumbers();
-std::vector<Line> numberedFromOne(const std::vector<Line> &section);
+std::vector<Line> numberedFromZero(const std::vector<Line> &section);
 QJsonObject withSectionLineNumbers(const QJsonObject &raw, const std::vector<Line> &section);
 QString overviewGrammar();
 QString askGrammar();
