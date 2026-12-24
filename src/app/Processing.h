@@ -66,6 +66,13 @@ public:
     // Queues all of them; each transcribed meeting then gets notes too.
     // Returns how many meetings were queued.
     int processAll();
+    // After a model finishes downloading: starts the work that was waiting
+    // for it. Meetings never transcribed are transcribed (if Settings say to
+    // transcribe automatically); meetings with a transcript but no notes,
+    // never tried, get notes (if Settings say to write them automatically).
+    // Work that failed or was cancelled is left alone. Returns how many
+    // meetings were queued.
+    int startWaiting();
     void cancel(const QString &meetingId);
     // Moves this meeting to the front. Work running for another meeting is
     // stopped and put back in line right after it (a transcription resumes

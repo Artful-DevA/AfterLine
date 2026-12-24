@@ -456,6 +456,28 @@ int Processing::processAll()
     return queued;
 }
 
+int Processing::startWaiting()
+{
+    const ModelSpec *notesModel = findModel(m_settings.notesModel());
+    const bool canNotes = m_settings.autoNotes() && notesModel && notesModel->installed() && engineAvailable(Kind::Notes);
+    QList<MeetingInfo> list = m_store.list();
+    std::sort(list.begin(), list.end(),
+              [](const MeetingInfo &a, const MeetingInfo &b) { return a.created < b.created; });
+    int queued = 0;
+    for (const auto &m : list) {
+        if (m.state == "recording" || isQueuedOrRunning(m.id))
+            continue;
+        if (!m.hasTranscript()) {
+            // Notes follow on their own when the transcript is done.
+            if (m_settings.autoTranscribe() && m.hasAudio() && m.transcriptState.isEmpty() && transcribe(m.id))
+                ++queued;
+        } else if (canNotes && !m.hasNotes() && !m.transcriptIsEmpty() && m.notesState.isEmpty() && writeNotes(m.id)) {
+            ++queued;
+        }
+    }
+    return queued;
+}
+
 QJsonArray Processing::passagesOf(const QString &requestId) const { return m_lastPassages.value(requestId); }
 
 void Processing::enqueue(const Job &job)

@@ -126,6 +126,37 @@ private Q_SLOTS:
         QVERIFY(!c[1].contains("--gpu"));
     }
 
+    // A meeting transcribed while the notes model was still downloading gets
+    // its notes once the model is ready; one whose notes failed does not.
+    void waitingMeetingsStartWhenTheModelArrives()
+    {
+        MeetingStore store;
+        QVERIFY(store.open(tmp.filePath("data/meetings5"), tmp.filePath("data/library5.sqlite"), nullptr));
+        Settings settings;
+        settings.setAutoOrganize(false);
+        Transcript t;
+        t.segments.push_back({0, 1, 3, "computer", "We decided to ship on Friday.", 1, false});
+        auto meeting = [&](const QString &notesState) {
+            MeetingInfo m = store.create("Firefox", {});
+            m.state = "saved";
+            m.notesState = notesState;
+            [&] { QVERIFY(store.save(m)); QVERIFY(t.save(m.path("transcript.json"))); }();
+            return m.id;
+        };
+        const QString waiting = meeting({});
+        meeting("failed");
+
+        Processing processing(store, settings);
+        settings.setAutoNotes(false);
+        QCOMPARE(processing.startWaiting(), 0);
+        settings.setAutoNotes(true);
+        QSignalSpy finished(&processing, &Processing::finished);
+        QCOMPARE(processing.startWaiting(), 1);
+        QVERIFY(processing.isQueuedOrRunning(waiting));
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 15000);
+        QCOMPARE(finished[0][0].toString(), waiting);
+    }
+
     // After a recording, the transcription finishes from the live
     // transcript's saved work. If that fails, the saved work is set aside and
     // the whole recording is transcribed from the start, once.

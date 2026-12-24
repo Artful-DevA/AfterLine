@@ -236,6 +236,12 @@ int Application::run(bool startHidden)
         });
     }
     m_ctx.processing->resumeInterrupted();
+    // A meeting recorded while a model was still downloading is transcribed,
+    // or gets its notes, as soon as that model is ready.
+    connect(m_ctx.models, &ModelManager::finished, this, [this](const QString &id, bool ok, const QString &) {
+        if (ok && (id == m_ctx.settings->speechModel() || id == m_ctx.settings->notesModel()))
+            m_ctx.processing->startWaiting();
+    });
 
     if (!m_ctx.settings->setupDone())
         QTimer::singleShot(200, m_window, [this] {
