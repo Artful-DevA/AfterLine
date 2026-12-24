@@ -828,6 +828,39 @@ private Q_SLOTS:
                  QString("points\":"));
     }
 
+    // With the layout fixed ("compact" experiment), the spaces, line breaks
+    // and brackets between values are forced too; the model only chooses
+    // values and whether a list goes on.
+    void compactLayoutForcesTheLayout()
+    {
+        notes::JsonShape shape = notes::extractionShape();
+        shape.compact = true;
+        auto f = [&](const QString &t) { return notes::forcedContinuation(t, shape); };
+        QVERIFY(f("").isEmpty());
+        QCOMPARE(f("{"), QString("\n  \"summary\": \""));
+        QCOMPARE(f("{\n "), QString(" \"summary\": \""));  // the model began it
+        QVERIFY(f("{\n  \"summary\": \"We met").isEmpty());
+        QCOMPARE(f("{\n  \"summary\": \"We met.\""), QString(",\n  \"key_points\": ["));
+        QCOMPARE(f("{\n  \"summary\": \"We met.\","), QString("\n  \"key_points\": ["));
+        const QString list = "{\n  \"summary\": \"We met.\",\n  \"key_points\": [";
+        QVERIFY(f(list).isEmpty());  // a first point, or none
+        QCOMPARE(f(list + "\n    {"), QString("\"text\": \""));
+        QCOMPARE(f(list + "\n    {\"text\": \"A.\""), QString(", \"sources\": ["));
+        QVERIFY(f(list + "\n    {\"text\": \"A.\", \"sources\": [5").isEmpty());
+        QCOMPARE(f(list + "\n    {\"text\": \"A.\", \"sources\": [5]"), QString("}"));
+        QVERIFY(f(list + "\n    {\"text\": \"A.\", \"sources\": [5]}").isEmpty());  // another, or the end
+        QCOMPARE(f(list + "]"), QString(",\n  \"decisions\": ["));
+        const QString task = "{\n  \"summary\": \"\",\n  \"key_points\": [],\n  \"decisions\": [],\n  "
+                             "\"action_items\": [\n    {\"task\": \"Go\"";
+        QCOMPARE(f(task), QString(", \"follow_up\": "));
+        QCOMPARE(f(task + ", \"follow_up\": true"), QString(", \"owner\": \""));
+        QCOMPARE(f("{\n  \"summary\": \"\",\n  \"key_points\": [],\n  \"decisions\": [],\n  \"action_items\": [],\n  "
+                   "\"open_questions\": [],\n  \"dates\": []"),
+                 QString("\n}"));
+        // Something the layout does not allow: nothing is forced.
+        QVERIFY(f("{\n  \"summary\": \"We met.\" ").isEmpty());
+    }
+
     // The urgent part is shown as soon as it is written, before the rest.
     void catchUpUrgentPartArrivesFirst()
     {

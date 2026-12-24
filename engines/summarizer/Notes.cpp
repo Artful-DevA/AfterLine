@@ -458,6 +458,7 @@ JsonShape extractionShape()
     s.types["follow_up"] = 'b';
     if (experiment("ranges"))
         s.types["sources"] = 's';
+    s.compact = experiment("compact");
     return s;
 }
 
@@ -580,6 +581,31 @@ QString forcedContinuation(const QString &text, const JsonShape &shape)
             valueDone(j);
             i = j - 1;
         }
+    }
+    if (shape.compact) {
+        // Everything up to the next value is fixed: '",\n  "decisions": [',
+        // '", "sources": [', '}'. Inside a list the model chooses: another
+        // item or the end. It may already have written the start of it.
+        if (stack.empty() || !stack.back().object || event == None)
+            return {};
+        const Open &o = stack.back();
+        const bool root = stack.size() == 1;
+        const QStringList keys = shape.keys.value(o.holder);
+        const int next = event == Opened ? 0 : o.key + 1;
+        QString forced;
+        if (o.key < 0 && event != Opened) {
+            return {};
+        } else if (next >= keys.size()) {
+            forced = root ? QStringLiteral("\n}") : QStringLiteral("}");
+        } else {
+            const char type = shape.types.value(keys[next], 0);
+            forced = (event == Opened ? (root ? QStringLiteral("\n  \"") : QStringLiteral("\""))
+                                      : (root ? QStringLiteral(",\n  \"") : QStringLiteral(", \""))) +
+                     keys[next] + "\": " +
+                     (type == 's' || type == 'e' ? QStringLiteral("\"") : type == 'a' ? QStringLiteral("[") : QString());
+        }
+        const QString tail = text.mid(eventAt);
+        return forced.startsWith(tail) ? forced.mid(tail.size()) : QString();
     }
     // The model lays the answer out its own way (spaces, line breaks); once
     // it opens the next field's name, the name and the start of its value

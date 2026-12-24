@@ -56,6 +56,9 @@ QString overviewUserPrompt(const QString &title, const QStringList &sectionSumma
 struct JsonShape {
     QHash<QString, QStringList> keys;
     QHash<QString, char> types;
+    // The layout is fixed (the "compact" experiment): then the spaces, line
+    // breaks and brackets between values are forced too.
+    bool compact = false;
 };
 JsonShape extractionShape();
 JsonShape synthesisShape();
