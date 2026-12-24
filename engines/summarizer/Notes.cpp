@@ -195,14 +195,53 @@ static QString commonRules()
     return r;
 }
 
+// "compact": the layout is fixed, one item per line, so the model spends no
+// words on spaces and line breaks of its own choosing:
+//   {
+//     "summary": "...",
+//     "key_points": [
+//       {"text": "...", "sources": [4, 5]},
+//       {"text": "...", "sources": [9]}
+//     ],
+//     "decisions": [],
+//   ...
+static QString compactLayout(const QString &grammar)
+{
+    static const QRegularExpression list(
+        R"re(^(\w+) ::= "\[" ws \( (\w+) \( "," ws \w+ \)(\{\d+,\d+\}) \)\? ws "\]"$)re");
+    QStringList out;
+    for (QString line : grammar.split('\n')) {
+        const QRegularExpressionMatch m = list.match(line);
+        if (m.hasMatch()) {
+            line = QString(R"(%1 ::= "[" ( "\n    " %2 ( ",\n    " %2 )%3 "\n  " )? "]")")
+                       .arg(m.captured(1), m.captured(2), m.captured(3));
+        } else if (line.startsWith("root ::=")) {
+            line.replace(R"("{" ws )", R"("{\n  " )")
+                .replace(R"(:" ws )", R"(: " )")
+                .replace(R"("," ws )", R"(",\n  " )")
+                .replace(R"( ws "}")", R"( "\n}")");
+        } else if (line.startsWith("point ::=") || line.startsWith("action ::=") || line.startsWith("date ::=")) {
+            line.replace(R"("{" ws )", R"("{" )")
+                .replace(R"(:" ws )", R"(: " )")
+                .replace(R"("," ws )", R"(", " )")
+                .replace(R"( ws "}")", R"( "}")");
+        }
+        out << line;
+    }
+    return out.join('\n');
+}
+
 QString extractionGrammar()
 {
+    QString g = extractionGrammarText();
     // "ranges": line numbers as a short text, runs written as ranges
     // ("12-15, 18"): every digit and ", " is a word the model writes.
     if (experiment("ranges"))
-        return extractionGrammarText().replace(R"(ws ids ws "}")", R"(ws spans ws "}")") +
-               "spans ::= \"\\\"\" span ( \", \" span ){0,3} \"\\\"\"\nspan ::= id ( \"-\" id )?\n";
-    return extractionGrammarText();
+        g = g.replace(R"(ws ids ws "}")", R"(ws spans ws "}")") +
+            "spans ::= \"\\\"\" span ( \", \" span ){0,3} \"\\\"\"\nspan ::= id ( \"-\" id )?\n";
+    if (experiment("compact"))
+        g = compactLayout(g);
+    return g;
 }
 
 QString extractionGrammarText()
