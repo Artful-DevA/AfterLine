@@ -849,6 +849,10 @@ private Q_SLOTS:
         QVERIFY(f(list + "\n    {\"text\": \"A.\", \"sources\": [5").isEmpty());
         QCOMPARE(f(list + "\n    {\"text\": \"A.\", \"sources\": [5]"), QString("}"));
         QVERIFY(f(list + "\n    {\"text\": \"A.\", \"sources\": [5]}").isEmpty());  // another, or the end
+        QCOMPARE(f(list + "\n"), QString("    {\"text\": \""));  // a first point
+        QCOMPARE(f(list + "\n    {\"text\": \"A.\", \"sources\": [5]},"), QString("\n    {\"text\": \""));
+        QCOMPARE(f(list + "\n    {\"text\": \"A.\", \"sources\": [5]}\n"), QString("  ]"));
+        QVERIFY(f(list + "\n    {\"text\": \"A.\", \"sources\": [5,").isEmpty());  // line numbers: the model's
         QCOMPARE(f(list + "]"), QString(",\n  \"decisions\": ["));
         const QString task = "{\n  \"summary\": \"\",\n  \"key_points\": [],\n  \"decisions\": [],\n  "
                              "\"action_items\": [\n    {\"task\": \"Go\"";

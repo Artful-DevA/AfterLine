@@ -268,9 +268,18 @@ public:
             // What the format forces next (field names, brackets, layout) is
             // read in one go, like the transcript, instead of written word
             // by word: the model gets exactly the words it would have written.
-            const int forced = shape ? force(notes::forcedContinuation(QString::fromUtf8(out), *shape), gs, chain,
-                                             &out, m_trace ? &pieces : nullptr)
-                                     : 0;
+            // One fixed stretch can lead straight into the next (a list's
+            // closing bracket, then the next field's name).
+            int forced = 0;
+            for (int k = 0; shape && k < 3; ++k) {
+                const int f = force(notes::forcedContinuation(QString::fromUtf8(out), *shape), gs, chain, &out,
+                                    m_trace ? &pieces : nullptr);
+                if (f <= 0) {
+                    forced = f < 0 ? -1 : forced;
+                    break;
+                }
+                forced += f;
+            }
             if (forced < 0) {
                 m_decodeFailed = !g_abort;
                 break;

@@ -220,6 +220,8 @@ static QString compactLayout(const QString &grammar)
                 .replace(R"(:" ws )", R"(: " )")
                 .replace(R"("," ws )", R"(",\n  " )")
                 .replace(R"( ws "}")", R"( "\n}")");
+        } else if (line.startsWith("ids ::=")) {
+            line = R"(ids ::= "[" id ( "," id ){0,5} "]")";  // [4,5,9]: no spaces to write
         } else if (line.startsWith("point ::=") || line.startsWith("action ::=") || line.startsWith("date ::=")) {
             line.replace(R"("{" ws )", R"("{" )")
                 .replace(R"(:" ws )", R"(: " )")
@@ -586,7 +588,27 @@ QString forcedContinuation(const QString &text, const JsonShape &shape)
         // Everything up to the next value is fixed: '",\n  "decisions": [',
         // '", "sources": [', '}'. Inside a list the model chooses: another
         // item or the end. It may already have written the start of it.
-        if (stack.empty() || !stack.back().object || event == None)
+        if (stack.empty())
+            return {};
+        const QString tail = text.mid(eventAt);
+        auto rest = [&](const QString &forced) {
+            return !tail.isEmpty() && forced.startsWith(tail) ? forced.mid(tail.size()) : QString();
+        };
+        if (!stack.back().object) {
+            // A list of items: once the model has chosen another item (',')
+            // or the first ('\n' after '['), or the end, the rest is fixed.
+            const QStringList itemKeys = shape.keys.value(stack.back().holder);
+            if (itemKeys.isEmpty())
+                return {};  // line numbers
+            const char type = shape.types.value(itemKeys[0], 0);
+            const QString item = "\n    {\"" + itemKeys[0] + "\": " + (type == 's' ? QStringLiteral("\"") : QString());
+            if (event == Done) {
+                const QString more = rest("," + item);
+                return more.isEmpty() ? rest(QStringLiteral("\n  ]")) : more;
+            }
+            return rest(item);
+        }
+        if (event == None)
             return {};
         const Open &o = stack.back();
         const bool root = stack.size() == 1;
@@ -604,8 +626,7 @@ QString forcedContinuation(const QString &text, const JsonShape &shape)
                      keys[next] + "\": " +
                      (type == 's' || type == 'e' ? QStringLiteral("\"") : type == 'a' ? QStringLiteral("[") : QString());
         }
-        const QString tail = text.mid(eventAt);
-        return forced.startsWith(tail) ? forced.mid(tail.size()) : QString();
+        return tail.isEmpty() ? forced : rest(forced);
     }
     // The model lays the answer out its own way (spaces, line breaks); once
     // it opens the next field's name, the name and the start of its value
