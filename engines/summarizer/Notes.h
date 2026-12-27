@@ -49,7 +49,14 @@ QJsonObject withSectionLineNumbers(const QJsonObject &raw, const std::vector<Lin
 QString overviewGrammar();
 QString askGrammar();
 QString extractionSystemPrompt(const QString &languageCode);
-QString extractionUserPrompt(const QString &title, int part, int parts, const std::vector<Line> &section);
+QString extractionUserPrompt(const QString &title, int part, int parts, const std::vector<Line> &section,
+                             const QString &earlier = {});
+// What earlier parts of the meeting established, for the next part: their
+// summaries, decisions and dates, then their points from the latest back,
+// up to `budget` tokens. Without it, a part that holds only the end of a
+// talk can take a slip ("see you at 6 am") for what was agreed.
+QString earlierInMeeting(const std::vector<QJsonObject> &sections,
+                         const std::function<int(const QString &)> &countTokens, int budget);
 QString overviewSystemPrompt(const QString &languageCode);
 QString overviewUserPrompt(const QString &title, const QStringList &sectionSummaries, const QStringList &keyPoints);
 // The fields of a JSON answer, in the order its grammar fixes, so that what

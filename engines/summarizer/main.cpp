@@ -790,8 +790,14 @@ int main(int argc, char **argv)
                         : "\n- Correct spellings of names and terms: " + names +
                               ". When the transcript has something that sounds like one of these, write it this way.";
     // Room for the instructions and the answer; the rest is transcript.
+    // A meeting in several parts keeps room in each for what the parts
+    // before it established.
+    const auto countTokens = [&](const QString &t) { return model.countTokens(t); };
+    const int kEarlierBudget = 600;
     const int budget = model.contextSize() - 2600;
-    const auto sections = notes::chunk(lines, [&](const QString &t) { return model.countTokens(t); }, budget);
+    auto sections = notes::chunk(lines, countTokens, budget);
+    if (sections.size() > 1)
+        sections = notes::chunk(lines, countTokens, budget - kEarlierBudget);
     const int parts = int(sections.size());
     const int steps = parts + (parts > 0 ? 1 : 0);
 
@@ -807,7 +813,8 @@ int main(int argc, char **argv)
         const auto &section = sections[size_t(i)];
         QJsonObject raw = model.generate(
             notes::extractionSystemPrompt(language) + spelling,
-            notes::extractionUserPrompt(title, i + 1, parts, local ? notes::numberedFromZero(section) : section),
+            notes::extractionUserPrompt(title, i + 1, parts, local ? notes::numberedFromZero(section) : section,
+                                        notes::earlierInMeeting(cleaned, countTokens, kEarlierBudget)),
             notes::extractionGrammar(), 1800, [&](double f) { progress((i + f) / steps, stage); }, &error, 0,
             skeleton ? &extractionShape : nullptr);
         if (g_abort) {

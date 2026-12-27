@@ -569,6 +569,31 @@ private Q_SLOTS:
         QCOMPARE(out[1].toObject()["text"].toString(), QString("Does legal need to review it?"));
     }
 
+    void laterPartsKnowWhatWasEstablished()
+    {
+        const auto words = [](const QString &t) { return int(t.split(' ', Qt::SkipEmptyParts).size()); };
+        const std::vector<QJsonObject> parts = {
+            QJsonObject{{"summary", "Onboarding call."},
+                        {"key_points", QJsonArray{QJsonObject{{"text", "One post per week."}}}},
+                        {"dates", QJsonArray{QJsonObject{{"date", "tomorrow 11 a.m. EST"},
+                                                         {"text", "First global meeting (6 p.m. in Romania)"}}}}},
+            QJsonObject{{"summary", "Graphics in busy weeks."},
+                        {"decisions", QJsonArray{QJsonObject{{"text", "You get first priority."}}}},
+                        {"key_points", QJsonArray{QJsonObject{{"text", "Graphics are easier."}}}}},
+        };
+        const QString all = notes::earlierInMeeting(parts, words, 1000);
+        QVERIFY(all.contains("tomorrow 11 a.m. EST: First global meeting"));
+        QVERIFY(all.contains("- Decided: You get first priority."));
+        // Points come after, the latest first.
+        QVERIFY(all.indexOf("Graphics are easier.") < all.indexOf("One post per week."));
+        QVERIFY(all.indexOf("Decided") < all.indexOf("Graphics are easier."));
+        // When short of room, the latest summaries, decisions and dates stay.
+        const QString tight = notes::earlierInMeeting(parts, words, 12);
+        QVERIFY(tight.contains("You get first priority."));
+        QVERIFY(!tight.contains("Onboarding call."));
+        QVERIFY(notes::earlierInMeeting({}, words, 600).isEmpty());
+    }
+
     void keepsOnlyRealFollowUpsAsTasks()
     {
         const auto all = lines();

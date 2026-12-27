@@ -306,7 +306,8 @@ QString extractionSystemPrompt(const QString &languageCode)
                  : QStringLiteral("- Every item must cite the line numbers that support it in \"sources\".\n"));
 }
 
-QString extractionUserPrompt(const QString &title, int part, int parts, const std::vector<Line> &section)
+QString extractionUserPrompt(const QString &title, int part, int parts, const std::vector<Line> &section,
+                             const QString &earlier)
 {
     QString text;
     for (const auto &l : section)
@@ -315,8 +316,58 @@ QString extractionUserPrompt(const QString &title, int part, int parts, const st
                                     .arg(part).arg(parts)
                                     .arg(timestamp(section.front().start), timestamp(section.back().start))
                               : QString();
+    if (!earlier.isEmpty())
+        where += "\nEstablished earlier in the meeting (already in the notes: do not repeat it; use it to "
+                 "understand this part. Something agreed earlier only changes when this part clearly changes it, "
+                 "not by a passing slip or a misheard word):\n" + earlier;
     return QString("Meeting: %1\n%2\nTranscript:\n%3\nWrite the notes as JSON.")
         .arg(title.isEmpty() ? QStringLiteral("(untitled)") : title, where, text);
+}
+
+QString earlierInMeeting(const std::vector<QJsonObject> &sections,
+                         const std::function<int(const QString &)> &countTokens, int budget)
+{
+    QStringList must, points;
+    for (const auto &s : sections) {
+        const QString summary = s["summary"].toString().trimmed();
+        if (!summary.isEmpty())
+            must << "- " + summary;
+        for (const auto v : s["decisions"].toArray())
+            must << "- Decided: " + v.toObject()["text"].toString();
+        for (const auto v : s["dates"].toArray()) {
+            const QJsonObject d = v.toObject();
+            must << "- " + d["date"].toString() + ": " + d["text"].toString();
+        }
+    }
+    for (auto s = sections.rbegin(); s != sections.rend(); ++s)
+        for (const auto v : (*s)["key_points"].toArray())
+            points << "- " + v.toObject()["text"].toString();
+    QString out;
+    int used = 0;
+    auto add = [&](const QString &line) {
+        const int t = countTokens(line) + 1;
+        if (used + t > budget)
+            return false;
+        out += line + '\n';
+        used += t;
+        return true;
+    };
+    // The latest summaries, decisions and dates matter most when they do
+    // not all fit.
+    QStringList kept;
+    for (auto it = must.rbegin(); it != must.rend(); ++it) {
+        const int t = countTokens(*it) + 1;
+        if (used + t > budget)
+            break;
+        kept.prepend(*it);
+        used += t;
+    }
+    for (const auto &l : kept)
+        out += l + '\n';
+    for (const auto &l : points)
+        if (!add(l))
+            break;
+    return out;
 }
 
 QString overviewSystemPrompt(const QString &languageCode)
