@@ -23,6 +23,7 @@ All notable changes to AfterLine are documented here. The format follows
 - Edit notes where you read them. Edit (or a double-click on the notes) turns the notes themselves editable, with the same headings, bullets, tick boxes and clickable times, instead of a box of Markdown code. The cursor lands where you clicked; Ctrl+S saves, Esc cancels and asks before throwing away changes. You edit what is on screen (the short notes, or the full ones when open), and times stay clickable in your version. Copy, export and search get plain times.
 
 ### Fixed
+- No more echo when you play back a meeting recorded with speakers instead of headphones. Your microphone also picked up the call a moment late, so the other side was heard twice. While playing, your track is now turned down where it only holds that echo, and left alone where you speak, including over the call. The recording itself is not changed, and "Remove speaker echo from your track" in the Audio tab turns it off. It is worked out once per meeting the first time you open it.
 - The Audio tab no longer overlaps its text in a short window: the playback and recording cards keep their size and the tab scrolls.
 
 ## [0.2.7] - 2026-12-18

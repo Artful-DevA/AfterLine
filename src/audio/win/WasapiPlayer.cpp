@@ -4,6 +4,8 @@
 // played through the default output with WASAPI. The output client only runs
 // while playing, so an idle meeting keeps the sound device asleep.
 #include "audio/Player.h"
+
+#include "core/EchoGate.h"
 #include "audio/win/WasapiCommon.h"
 
 #include <algorithm>
@@ -21,6 +23,7 @@ struct Player::Impl {
     OggOpusReader computer, microphone;
     bool hasComputer = false, hasMicrophone = false;
     float gainComputer = 1.f, gainMicrophone = 1.f;
+    echo::PlaybackGate echoGate{48000};  // mutes the microphone where it only hears the speakers
     double rate = 1.0;
     double fraction = 0;
     uint64_t position = 0;  // samples at 48 kHz
@@ -42,6 +45,7 @@ struct Player::Impl {
             got = std::max(got, computer.read(a.data(), n));
         if (hasMicrophone)
             got = std::max(got, microphone.read(b.data(), n));
+        echoGate.apply(b.data(), n);
         for (size_t i = 0; i < n; ++i)
             out[i] = std::clamp(a[i] * gainComputer + b[i] * gainMicrophone, -1.f, 1.f);
         return got;
@@ -219,6 +223,7 @@ void Player::seek(double seconds)
         d->computer.seek(s);
     if (d->hasMicrophone)
         d->microphone.seek(s);
+    d->echoGate.seek(s);
     d->position = s;
     d->fraction = 0;
     d->carry.clear();
@@ -240,6 +245,23 @@ void Player::setVolumes(float computer, float microphone)
     std::lock_guard<std::mutex> lock(d->mutex);
     d->gainComputer = computer;
     d->gainMicrophone = microphone;
+}
+
+void Player::setEchoMask(std::vector<bool> mask)
+{
+    if (!d)
+        return;
+    std::lock_guard<std::mutex> lock(d->mutex);
+    d->echoGate.setMask(std::move(mask));
+    d->echoGate.seek(d->position);
+}
+
+void Player::setEchoGate(bool on)
+{
+    if (!d)
+        return;
+    std::lock_guard<std::mutex> lock(d->mutex);
+    d->echoGate.setEnabled(on);
 }
 
 void Player::setRate(double rate)

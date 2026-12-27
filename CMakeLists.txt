@@ -54,7 +54,7 @@ set(AFTERLINE_WARNINGS -Wall -Wextra -Wno-unused-parameter)
 # Core: recording format and audio engine. No GUI dependency, so the engines
 # and tests link it too.
 # ---------------------------------------------------------------------------
-add_library(afterline_codec STATIC src/core/OggOpus.cpp)
+add_library(afterline_codec STATIC src/core/OggOpus.cpp src/core/EchoGate.cpp)
 target_include_directories(afterline_codec PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(afterline_codec PUBLIC PkgConfig::OPUS PkgConfig::OGG)
 target_compile_options(afterline_codec PRIVATE ${AFTERLINE_WARNINGS})

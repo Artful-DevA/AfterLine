@@ -67,6 +67,7 @@ private:
     void seek(double seconds, bool play = true);
     void updateBanner();
     void updatePlayer();
+    void applyEchoGate(double duration);
     void startTranscription();
     void startNotes();
     void editTags();
@@ -77,6 +78,11 @@ private:
     AppContext m_ctx;
     MeetingInfo m_meeting;
     std::unique_ptr<audio::Player> m_player;
+    // Speaker echo in the microphone track (core/EchoGate.h), for the meeting
+    // and length it was worked out for.
+    std::vector<bool> m_echoMask;
+    QString m_echoFor;
+    bool m_echoOn = true;
     QLineEdit *m_title;
     QLabel *m_meta;
     QPushButton *m_folderChip;

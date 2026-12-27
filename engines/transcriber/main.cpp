@@ -12,6 +12,7 @@
 // bounded for a meeting of any length. After every chunk the progress is
 // saved, so a cancelled or crashed run resumes where it stopped.
 #include "Protocol.h"
+#include "core/EchoGate.h"
 #include "core/OggOpus.h"
 #include "core/TextCleanup.h"
 
@@ -121,107 +122,19 @@ QString normalise(const QString &text)
 }
 
 // ---------------------------------------------------------------------------
-// Echo gate. With speakers instead of headphones the call reaches the
-// microphone a few tens of milliseconds later and quieter. The computer track
-// is a perfect reference for it, so wherever the microphone is no louder than
-// that echo would be, it is muted for recognition (only for recognition: the
-// recording itself is never changed). Your own speech is much louder relative
-// to the echo, so it passes, including when you talk over someone.
-constexpr int kFrame = kRate / 10;  // 100 ms
+// Echo gate (core/EchoGate.h): the microphone is muted for recognition where
+// it only hears the call through the speakers.
+constexpr int kFrame = kRate / afterline::echo::kFramesPerSecond;  // 100 ms
 
-std::vector<float> frameLevels(const QString &path)
-{
-    std::vector<float> out;
-    afterline::OggOpusReader reader;
-    if (!reader.open(path.toStdString(), kRate, nullptr))
-        return out;
-    std::vector<float> buf(kFrame);
-    for (;;) {
-        const size_t n = reader.read(buf.data(), buf.size());
-        if (n == 0)
-            break;
-        out.push_back(float(rmsOf(buf, 0, n)));
-    }
-    return out;
-}
+std::vector<float> frameLevels(const QString &path) { return afterline::echo::frameLevels(path.toStdString()); }
 
 std::vector<bool> echoMask(const std::vector<float> &mic, const std::vector<float> &computer, bool report = true)
 {
-    const size_t n = std::min(mic.size(), computer.size());
-    std::vector<bool> mask(mic.size(), false);
-    if (n < 50)
-        return mask;
-    // Delay of the echo (speaker output + room + input buffering), 0-500 ms,
-    // from the correlation of the two level envelopes.
-    size_t lag = 0;
-    double bestCorr = -1;
-    for (size_t L = 0; L <= 5; ++L) {
-        double xy = 0, xx = 0, yy = 0;
-        for (size_t j = L; j < n; ++j) {
-            xy += double(mic[j]) * computer[j - L];
-            xx += double(mic[j]) * mic[j];
-            yy += double(computer[j - L]) * computer[j - L];
-        }
-        const double c = (xx > 0 && yy > 0) ? xy / std::sqrt(xx * yy) : 0;
-        if (c > bestCorr) {
-            bestCorr = c;
-            lag = L;
-        }
-    }
-    auto callAt = [&](size_t j, int offset) -> float {
-        const long k = long(j) - long(lag) + offset;
-        return (k >= 0 && size_t(k) < n) ? computer[size_t(k)] : 0.f;
-    };
-    std::vector<float> ratios;
-    std::vector<float> near(n, 0.f);
-    for (size_t j = 0; j < n; ++j) {
-        near[j] = std::max({callAt(j, -1), callAt(j, 0), callAt(j, 1)});
-        const float c = callAt(j, 0);
-        if (c > 0.02f)
-            ratios.push_back(mic[j] / c);
-    }
-    if (ratios.size() < 30)
-        return mask;  // not enough call audio to learn the echo level
-    // Most moments with call audio are echo only (you are listening), so a
-    // low percentile of mic/call is the echo's level.
-    std::nth_element(ratios.begin(), ratios.begin() + long(ratios.size() * 3 / 10), ratios.end());
-    const float echoGain = ratios[ratios.size() * 3 / 10];
-    if (report)
-        std::fprintf(stderr, "echo gate: delay %zu00 ms, echo gain %.3f (correlation %.2f)\n", lag, echoGain, bestCorr);
-    if (echoGain < 0.02f)
-        return mask;  // headphones: there is no echo to remove
-    std::vector<bool> echo(n, false);
-    for (size_t j = 0; j < n; ++j)
-        echo[j] = near[j] > 0.005f && mic[j] < 2.5f * echoGain * near[j];
-    // Decide per stretch of sound (frames above the noise floor separated by
-    // 300 ms of quiet), not per frame: muting individual frames leaves
-    // fragments the recogniser turns into invented words.
-    size_t j = 0;
-    while (j < n) {
-        if (mic[j] < 0.004f) {
-            ++j;
-            continue;
-        }
-        size_t end = j, quiet = 0;
-        while (end < n && quiet < 3) {
-            quiet = mic[end] < 0.004f ? quiet + 1 : 0;
-            ++end;
-        }
-        int echoFrames = 0, loud = 0;
-        for (size_t k = j; k < end; ++k)
-            if (mic[k] >= 0.004f) {
-                ++loud;
-                echoFrames += echo[k];
-            }
-        const bool mostlyEcho = loud > 0 && echoFrames >= 0.6 * loud;
-        for (size_t k = j; k < end; ++k)
-            mask[k] = mostlyEcho || echo[k];
-        j = end;
-    }
-    if (report)
-        std::fprintf(stderr, "echo gate: %ld of %zu frames muted\n", long(std::count(mask.begin(), mask.end(), true)),
-                     mask.size());
-    return mask;
+    std::string line;
+    auto m = afterline::echo::mask(mic, computer, report ? &line : nullptr);
+    if (!line.empty())
+        std::fprintf(stderr, "%s\n", line.c_str());
+    return m;
 }
 
 void applyMask(std::vector<float> &pcm, const std::vector<bool> &mask, double startSeconds)

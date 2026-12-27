@@ -34,6 +34,12 @@ public:
     double duration() const { return m_duration; }
     void setVolumes(float computer, float microphone);
     void setRate(double rate);  // 0.5 .. 2.0, pitch is not preserved
+    // Speakers instead of headphones: the microphone track also holds the
+    // call, a moment late. The mask (core/EchoGate.h, one entry per 100 ms)
+    // says where it holds only that; there the microphone is muted while
+    // playing, if the gate is on, so the other side is not heard twice.
+    void setEchoMask(std::vector<bool> mask);
+    void setEchoGate(bool on);
     bool finished() const { return m_finished.load(); }
 
     struct Impl;

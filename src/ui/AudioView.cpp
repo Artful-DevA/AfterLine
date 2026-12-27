@@ -8,6 +8,7 @@
 #include "ui/Theme.h"
 #include "ui/Widgets.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QFileInfo>
 #include <QGridLayout>
@@ -116,6 +117,14 @@ AudioView::AudioView(QWidget *parent) : QWidget(parent)
     m_rate->setAccessibleName(tr("Playback speed"));
     column(label(tr("Speed")), m_rate);
     pv->addLayout(row);
+    m_echo = new QCheckBox(tr("Remove speaker echo from your track"));
+    m_echo->setChecked(true);
+    m_echo->setToolTip(tr("This meeting was recorded with speakers, so your microphone also picked up the call a "
+                          "moment late. While it plays, your track is muted where it only holds that echo. The "
+                          "recording itself is not changed."));
+    m_echo->hide();
+    connect(m_echo, &QCheckBox::toggled, this, &AudioView::echoGateChanged);
+    pv->addWidget(m_echo);
     connect(m_rate, &QComboBox::currentIndexChanged, this, [this] { Q_EMIT rateChanged(m_rate->currentData().toDouble()); });
 
     // What happened while recording.
@@ -182,5 +191,7 @@ void AudioView::load(const MeetingInfo &m, double duration)
 }
 
 void AudioView::setPosition(double seconds) { m_wave->setPosition(seconds); }
+
+void AudioView::setEchoFound(bool found) { m_echo->setVisible(found); }
 
 }  // namespace afterline::ui

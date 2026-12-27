@@ -8,6 +8,7 @@
 #include "app/Settings.h"
 #include "audio/Player.h"
 #include "audio/Recorder.h"
+#include "core/EchoGate.h"
 #include "core/Export.h"
 #include "core/Notes.h"
 #include "core/OggOpus.h"
@@ -33,6 +34,7 @@
 #include <QMenu>
 #include <QPointer>
 #include <thread>
+#include <algorithm>
 #include <QProgressDialog>
 #include <QShortcut>
 #include <QKeyEvent>
@@ -321,6 +323,10 @@ MeetingView::MeetingView(AppContext ctx, QWidget *parent) : QWidget(parent), m_c
     connect(m_audio, &AudioView::seekRequested, this, [this](double t) { seek(t); });
     connect(m_audio, &AudioView::volumesChanged, this, [this](float c, float m) { m_player->setVolumes(c, m); });
     connect(m_audio, &AudioView::rateChanged, this, [this](double r) { m_player->setRate(r); });
+    connect(m_audio, &AudioView::echoGateChanged, this, [this](bool on) {
+        m_echoOn = on;
+        m_player->setEchoGate(on);
+    });
     connect(m_audio, &AudioView::showFilesRequested, this,
             [this] { QDesktopServices::openUrl(QUrl::fromLocalFile(m_meeting.dir)); });
     connect(m_transcript, &TranscriptView::seekRequested, this, [this](double t) { seek(t); });
@@ -671,6 +677,7 @@ void MeetingView::reload()
             m_player->play();
     }
     const double duration = m_player->duration() > 0 ? m_player->duration() : m_meeting.duration;
+    applyEchoGate(duration);
     m_mini->load(m_meeting.path(audio::Recorder::kComputerPeaks), m_meeting.path(audio::Recorder::kMicrophonePeaks),
                  duration);
     m_audio->load(m_meeting, duration);
@@ -1075,6 +1082,46 @@ void MeetingView::deleteMeeting()
         return;
     }
     Q_EMIT deleted(id);
+}
+
+// Works out where the microphone track only holds speaker echo, once per
+// meeting (kept next to the recording), and gives it to the player.
+void MeetingView::applyEchoGate(double duration)
+{
+    const bool both = m_meeting.state != "recording" && m_meeting.hasComputerAudio() && m_meeting.hasMicrophoneAudio();
+    const QString key = both ? m_meeting.id + '@' + QString::number(qRound(duration * 10)) : QString();
+    if (key == m_echoFor) {
+        m_player->setEchoMask(m_echoMask);
+        m_player->setEchoGate(m_echoOn);
+        return;
+    }
+    m_echoFor = key;
+    m_echoMask.clear();
+    m_audio->setEchoFound(false);
+    if (!both)
+        return;
+    const std::string cache = m_meeting.path("echo.gate").toStdString(),
+                      mic = m_meeting.path(audio::Recorder::kMicrophoneFile).toStdString(),
+                      computer = m_meeting.path(audio::Recorder::kComputerFile).toStdString();
+    const size_t frames = size_t(qRound(duration * echo::kFramesPerSecond));
+    QPointer<MeetingView> self(this);
+    std::thread([self, key, cache, mic, computer, frames] {
+        std::vector<bool> mask;
+        // A trimmed recording no longer matches what was kept.
+        const auto fits = [frames](size_t n) { return n + 3 >= frames && n <= frames + 3; };
+        if (!echo::load(cache, &mask) || !fits(mask.size())) {
+            mask = echo::mask(echo::frameLevels(mic), echo::frameLevels(computer), nullptr, echo::Use::Playback);
+            echo::save(cache, mask);
+        }
+        QMetaObject::invokeMethod(qApp, [self, key, mask] {
+            if (!self || self->m_echoFor != key)
+                return;
+            self->m_echoMask = mask;
+            self->m_player->setEchoMask(mask);
+            self->m_player->setEchoGate(self->m_echoOn);
+            self->m_audio->setEchoFound(std::find(mask.begin(), mask.end(), true) != mask.end());
+        });
+    }).detach();
 }
 
 }  // namespace afterline::ui

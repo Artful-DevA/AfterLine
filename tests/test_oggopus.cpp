@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Recording-format tests: round trips, exact lengths, seeking, and recovery
 // from files that were cut off mid-write (crash, power loss, kill -9).
+#include "core/EchoGate.h"
 #include "core/OggOpus.h"
 
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 
@@ -178,6 +180,71 @@ private Q_SLOTS:
         auto pcm = decodeOggOpus(path("f.opus"), 48000, nullptr);
         for (float x : pcm)
             QVERIFY(std::isfinite(x) && std::fabs(x) < 1.25f);
+    }
+
+    // Speakers: the microphone holds the call 200 ms late at a third of its
+    // level, plus your own speech, once over the call.
+    void echoGateMutesOnlyTheEcho()
+    {
+        const size_t n = 600;  // 60 s
+        std::vector<float> call(n, 0.f), mic(n, 0.f);
+        for (size_t j = 0; j < n; ++j) {
+            const bool talking = (j / 40) % 2 == 0;  // 4 s on, 4 s off
+            call[j] = talking ? 0.1f + 0.05f * float(std::sin(double(j))) : 0.f;
+        }
+        for (size_t j = 2; j < n; ++j)
+            mic[j] = call[j - 2] / 3;
+        for (size_t j = 45; j < 75; ++j)  // you, while the call is quiet
+            mic[j] = 0.2f;
+        for (size_t j = 165; j < 185; ++j)  // you, over the call
+            mic[j] += 0.25f;
+        std::string report;
+        const auto mask = afterline::echo::mask(mic, call, &report);
+        QVERIFY2(!mask.empty(), report.c_str());
+        QVERIFY(mask[10] && mask[100]);      // only the call: muted
+        QVERIFY(!mask[50] && !mask[70]);     // you alone
+        QVERIFY(!mask[170] && !mask[180]);   // you over the call
+        // A call that never pauses, and you talking over it: recognition mutes
+        // the whole stretch, playback must keep your voice.
+        std::vector<float> busy(n), mic2(n, 0.f);
+        for (size_t j = 0; j < n; ++j)
+            busy[j] = 0.12f + 0.05f * float(std::sin(double(j)));
+        for (size_t j = 2; j < n; ++j)
+            mic2[j] = busy[j - 2] / 3;
+        for (size_t j = 300; j < 340; ++j)
+            mic2[j] = std::sqrt(mic2[j] * mic2[j] + 0.15f * 0.15f);
+        const auto play = afterline::echo::mask(mic2, busy, nullptr, afterline::echo::Use::Playback);
+        QVERIFY(play[100] && play[500]);
+        for (size_t j = 302; j < 338; ++j)
+            QVERIFY2(!play[j], qPrintable(QString::number(j)));
+        // Headphones: no echo, nothing muted.
+        const auto none = afterline::echo::mask(std::vector<float>(n, 0.001f), call);
+        QVERIFY(std::find(none.begin(), none.end(), true) == none.end());
+    }
+
+    void playbackGateFadesInAndOut()
+    {
+        afterline::echo::PlaybackGate gate(1000);  // 100 samples per frame
+        gate.setMask({false, true, false});
+        std::vector<float> s(300, 1.f);
+        gate.apply(s.data(), s.size());
+        QCOMPARE(s[50], 1.f);
+        QCOMPARE(s[150], afterline::echo::PlaybackGate::kFloor);  // down within 10 ms
+        QCOMPARE(s[250], 1.f);   // and back in
+        QVERIFY(s[100] > afterline::echo::PlaybackGate::kFloor && s[100] < 1.f);  // no hard cut
+        std::vector<float> t(10, 1.f);
+        gate.seek(150);
+        gate.apply(t.data(), t.size());
+        QCOMPARE(t[0], afterline::echo::PlaybackGate::kFloor);
+        gate.setEnabled(false);
+        std::vector<float> u(10, 1.f);
+        gate.seek(150);
+        gate.apply(u.data(), u.size());
+        QCOMPARE(u[0], 1.f);
+        // A mask without echo turns the gate off.
+        gate.setEnabled(true);
+        gate.setMask({false, false});
+        QVERIFY(!gate.active());
     }
 };
 
