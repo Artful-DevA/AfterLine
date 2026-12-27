@@ -1150,7 +1150,9 @@ namespace {
 bool inSessionActivity(const QString &task)
 {
     static const QRegularExpression re(
-        R"(\b(answer|fill in|fill out|take|vote in) the poll\b|\b(type|write|post|put|drop)\b.{0,30}\b(in|into) the chat\b|)"
+        R"(\b(answer|fill in|fill out|take|vote in|complete|respond to) the poll\b|\b(in|into|via|through|using) (the )?chat\b|)"
+        R"(\bon (your|the) screen\b|)"
+        R"(\bat the end of (this|the) (call|class|lecture|lesson|session|webinar|meeting|presentation)\b|)"
         R"(\bbreakout rooms?\b|\b(un)?mute\b|\braise (your|a|their) hands?\b|\bshare (your|the|their) screen\b|)"
         R"(\b(open|turn to|go to|look at|scroll to) (the )?(slide|page)s? ?\d+\b|\bright now\b|)"
         R"(\bduring (this|the) (call|class|lecture|lesson|session|webinar|meeting|presentation)\b)",

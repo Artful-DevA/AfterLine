@@ -585,6 +585,11 @@ private Q_SLOTS:
                         {"sources", QJsonArray{1}}},
             QJsonObject{{"task", "Type your questions in the chat"}, {"follow_up", true}, {"owner", ""},
                         {"due", ""}, {"sources", QJsonArray{1}}},
+            // The ones the webinar produced.
+            QJsonObject{{"task", "Answer questions typed in the chat at the end of the webinar"}, {"follow_up", true},
+                        {"owner", "Meeting"}, {"due", "end of session"}, {"sources", QJsonArray{1}}},
+            QJsonObject{{"task", "Complete the poll on your screen about where you're joining from"},
+                        {"follow_up", true}, {"owner", ""}, {"due", ""}, {"sources", QJsonArray{1}}},
             // Mentions slides, but is a real task.
             QJsonObject{{"task", "Send the slides to the team"}, {"follow_up", true}, {"owner", ""},
                         {"due", ""}, {"sources", QJsonArray{3}}},
@@ -596,7 +601,7 @@ private Q_SLOTS:
         QCOMPARE(tasks[0].toObject()["task"].toString(), QString("Prepare release documentation"));
         QCOMPARE(tasks[1].toObject()["task"].toString(), QString("Send the slides to the team"));
         QVERIFY(!tasks[0].toObject().contains("follow_up"));
-        QCOMPARE(stats.notFollowUps, 4);
+        QCOMPARE(stats.notFollowUps, 6);
     }
 
     void mergesDuplicatesAcrossSections()
