@@ -478,6 +478,435 @@
           "unless": "26|\\bmov|\\bwas\\b|original|instead|postpon|chang|resched|delay|push|n't|not|earlier|previous|initial"
         }
       ]
+    },
+    "ted-talk": {
+      "note": "Long benchmark (transcript kept outside the repository): two talks back to back, on too much choice and on a synthetic genome.",
+      "facts": [
+        {
+          "fact": "Official dogma: more choice means more freedom and welfare",
+          "any": [
+            [
+              "choice",
+              "freedom|welfare"
+            ]
+          ]
+        },
+        {
+          "fact": "175 salad dressings in the supermarket",
+          "any": [
+            [
+              "175"
+            ]
+          ]
+        },
+        {
+          "fact": "Millions of possible stereo systems in one store",
+          "any": [
+            [
+              "stereo"
+            ]
+          ]
+        },
+        {
+          "fact": "You can't buy a phone that doesn't do too much",
+          "any": [
+            [
+              "phone"
+            ]
+          ]
+        },
+        {
+          "fact": "Patient autonomy shifts the burden of deciding to the patient",
+          "any": [
+            [
+              "patient|doctor"
+            ]
+          ]
+        },
+        {
+          "fact": "Students preoccupied with life choices; he assigns 20% less work",
+          "any": [
+            [
+              "20 ?%|20 percent|less work|marri"
+            ]
+          ]
+        },
+        {
+          "fact": "Technology lets us work anywhere, so we keep deciding whether to",
+          "any": [
+            [
+              "soccer|blackberry|every minute|anywhere|work.{0,40}(decid|choice|choos)"
+            ]
+          ]
+        },
+        {
+          "fact": "First effect: paralysis instead of liberation",
+          "any": [
+            [
+              "paraly"
+            ]
+          ]
+        },
+        {
+          "fact": "Each 10 extra funds cut retirement-plan participation by 2%",
+          "any": [
+            [
+              "fund|retirement|vanguard|pension",
+              "2 ?%|2 percent|particip"
+            ]
+          ]
+        },
+        {
+          "fact": "Non-participants pass up up to $5,000 a year of employer matching",
+          "any": [
+            [
+              "5,000|5000|match"
+            ]
+          ]
+        },
+        {
+          "fact": "Second effect: less satisfaction, through regret",
+          "any": [
+            [
+              "regret"
+            ]
+          ]
+        },
+        {
+          "fact": "Opportunity costs",
+          "any": [
+            [
+              "opportunit"
+            ]
+          ]
+        },
+        {
+          "fact": "Escalating expectations (the jeans story)",
+          "any": [
+            [
+              "expectation|jeans"
+            ]
+          ]
+        },
+        {
+          "fact": "The secret to happiness is low expectations",
+          "any": [
+            [
+              "low expectation"
+            ]
+          ]
+        },
+        {
+          "fact": "People blame themselves; depression and suicide rising",
+          "any": [
+            [
+              "depress|suicid|blame"
+            ]
+          ]
+        },
+        {
+          "fact": "Redistributing choice would make everyone better off (Pareto)",
+          "any": [
+            [
+              "pareto|redistribut|too little|too few"
+            ]
+          ]
+        },
+        {
+          "fact": "Everybody needs a fishbowl",
+          "any": [
+            [
+              "fish ?bowl"
+            ]
+          ]
+        },
+        {
+          "fact": "Second talk: the smallest self-replicating genome (Mycoplasma genitalium)",
+          "any": [
+            [
+              "mycoplasma|smallest genome|minimal"
+            ]
+          ]
+        },
+        {
+          "fact": "First synthetic genome: the Phi X174 virus, about 5,000 letters",
+          "any": [
+            [
+              "phi|virus|5,000|5000"
+            ]
+          ]
+        },
+        {
+          "fact": "Synthetic bacterial chromosome of over 580,000 letters, largest defined molecule made by humans",
+          "any": [
+            [
+              "580|largest molecule"
+            ]
+          ]
+        },
+        {
+          "fact": "Old sequence had 30 errors (1 per 10,000 standard)",
+          "any": [
+            [
+              "error"
+            ]
+          ]
+        },
+        {
+          "fact": "Watermarks written into the genome",
+          "any": [
+            [
+              "watermark|water mark|autograph"
+            ]
+          ]
+        },
+        {
+          "fact": "Yeast assembles the large pieces",
+          "any": [
+            [
+              "yeast|recombination|radiodurans|dinococcus|deinococcus"
+            ]
+          ]
+        },
+        {
+          "fact": "Chromosome transplant turned one species into another",
+          "any": [
+            [
+              "transplant|one species.{0,60}another|convert"
+            ]
+          ]
+        },
+        {
+          "fact": "Population going from 6.5 to 9 billion in 40 years",
+          "any": [
+            [
+              "9 billion|nine billion|population"
+            ]
+          ]
+        },
+        {
+          "fact": "A database of about 20 million genes as design components",
+          "any": [
+            [
+              "20 million"
+            ]
+          ]
+        },
+        {
+          "fact": "A robot that can make a million chromosomes a day",
+          "any": [
+            [
+              "robot|million chromosomes|combinatorial"
+            ]
+          ]
+        },
+        {
+          "fact": "Fourth-generation fuels from CO2, in about 18 months",
+          "any": [
+            [
+              "fuel",
+              "co2|co₂|carbon dioxide|18 months|fourth"
+            ]
+          ]
+        },
+        {
+          "fact": "Making vaccines in advance",
+          "any": [
+            [
+              "vaccin"
+            ]
+          ]
+        }
+      ],
+      "notTasks": []
+    },
+    "ami-en2002b": {
+      "note": "Long benchmark (transcript kept outside the repository): AMI corpus meeting ES2002b-style project meeting of students building a meeting browser.",
+      "facts": [
+        {
+          "fact": "Everyone puts their own section into the shared report",
+          "any": [
+            [
+              "section|part|blurb",
+              "report|document|put|write"
+            ]
+          ]
+        },
+        {
+          "fact": "One person does the final revision of the English",
+          "any": [
+            [
+              "revis|proofread|english"
+            ]
+          ]
+        },
+        {
+          "fact": "The audio work (removing things) is skipped",
+          "any": [
+            [
+              "audio|remov",
+              "skip|drop|not|won.t|abandon"
+            ]
+          ]
+        },
+        {
+          "fact": "Skipped work goes under future work / changes since the initial investigation",
+          "any": [
+            [
+              "future work|changes since|more time"
+            ]
+          ]
+        },
+        {
+          "fact": "Comment on the milestones; some are a few days late",
+          "any": [
+            [
+              "milestone|late|three days"
+            ]
+          ]
+        },
+        {
+          "fact": "Development to be complete in March",
+          "any": [
+            [
+              "march"
+            ]
+          ]
+        },
+        {
+          "fact": "Speaker characterisation was due two days ago and may be slimmed down",
+          "any": [
+            [
+              "speak\\w* character|characteri"
+            ]
+          ]
+        },
+        {
+          "fact": "Topic segmentation is basically done and needs tuning",
+          "any": [
+            [
+              "topic segment",
+              "tun|parameter|done"
+            ]
+          ]
+        },
+        {
+          "fact": "State who is responsible for which package",
+          "any": [
+            [
+              "responsib"
+            ]
+          ]
+        },
+        {
+          "fact": "A first version of search expected tomorrow",
+          "any": [
+            [
+              "search",
+              "tomorrow|google|screenshot|first version|something"
+            ]
+          ]
+        },
+        {
+          "fact": "Inverted file: timestamps from the start and end time attributes",
+          "any": [
+            [
+              "inverted|timestamp|start time|attribute"
+            ]
+          ]
+        },
+        {
+          "fact": "Struggling with Java",
+          "any": [
+            [
+              "java"
+            ]
+          ]
+        },
+        {
+          "fact": "Search results: one pane or several panes/tabs",
+          "any": [
+            [
+              "pane|pain|tab|window"
+            ]
+          ]
+        },
+        {
+          "fact": "Results ordered by meeting",
+          "any": [
+            [
+              "order|sort|by meeting"
+            ]
+          ]
+        },
+        {
+          "fact": "Colour-code the result types",
+          "any": [
+            [
+              "colou?r"
+            ]
+          ]
+        },
+        {
+          "fact": "Highlighting via the NITE text area interface",
+          "any": [
+            [
+              "highlight"
+            ]
+          ]
+        },
+        {
+          "fact": "Disfluency removal: leave words out with if statements, on the fly",
+          "any": [
+            [
+              "disfluen|fluenc|dysphil|filler",
+              "if|fly|print|segment|skip"
+            ]
+          ]
+        },
+        {
+          "fact": "If on the fly is too slow, write it to a file",
+          "any": [
+            [
+              "file",
+              "slow|fast|fly|long"
+            ]
+          ]
+        },
+        {
+          "fact": "XSLT as an alternative",
+          "any": [
+            [
+              "xslt|style ?sheet"
+            ]
+          ]
+        },
+        {
+          "fact": "Ask Jonathan and Gene which system they used",
+          "any": [
+            [
+              "jonathan|gene|contact"
+            ]
+          ]
+        },
+        {
+          "fact": "Future work as bullet points at the end",
+          "any": [
+            [
+              "bullet|point form|future work"
+            ]
+          ]
+        },
+        {
+          "fact": "Deadline 12:30 tomorrow",
+          "any": [
+            [
+              "12[.:]30|tomorrow"
+            ]
+          ]
+        }
+      ],
+      "notTasks": []
     }
   }
 }
