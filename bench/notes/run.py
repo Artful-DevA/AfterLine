@@ -156,11 +156,15 @@ def main():
     ap.add_argument("--model", required=True)
     ap.add_argument("--out")
     ap.add_argument("--only")
+    ap.add_argument("--facts", action="append", default=[],
+                    help="more checklists, for transcripts kept outside the repository")
     ap.add_argument("extra", nargs="*")
     args = ap.parse_args()
     out_dir = args.out or tempfile.mkdtemp(prefix="afterline-notes-bench-")
     os.makedirs(out_dir, exist_ok=True)
     facts = json.load(open(os.path.join(HERE, "facts.json")))["meetings"]
+    for path in args.facts:
+        facts.update(json.load(open(path))["meetings"])
     transcripts = sorted(os.path.join(HERE, f) for f in os.listdir(HERE) if f.endswith(".transcript.json"))
     transcripts += args.extra
     if args.only:
@@ -206,8 +210,9 @@ def main():
             wrong = [t for t in tasks for p in f["notTasks"] if re.search(p, t, re.I)]
             stale = [i for i in shown for x in f.get("stale", [])
                      if re.search(x["match"], i, re.I) and not re.search(x["unless"], i, re.I)]
+            invented = [i for i in shown for p in f.get("invented", []) if re.search(p, i, re.I)]
             print(f"   facts shown {len(k_shown)}/{len(f['facts'])}, anywhere {len(k_all)}/{len(f['facts'])};"
-                  f" not-tasks listed as tasks: {len(wrong)}; no longer true: {len(stale)}")
+                  f" not-tasks listed as tasks: {len(wrong)}; no longer true: {len(stale)}; wrong or invented: {len(invented)}")
             missing = [x["fact"] for x in f["facts"] if x["fact"] not in k_shown]
             if missing:
                 print("   not shown: " + "; ".join(missing))
@@ -215,7 +220,10 @@ def main():
                 print(f"   NOT A TASK: {t}")
             for i in stale:
                 print(f"   NO LONGER TRUE: {i}")
-            line.update(shown=len(k_shown), anywhere=len(k_all), facts=len(f["facts"]), wrong=len(wrong) + len(stale))
+            for i in invented:
+                print(f"   WRONG OR INVENTED: {i}")
+            line.update(shown=len(k_shown), anywhere=len(k_all), facts=len(f["facts"]),
+                        wrong=len(wrong) + len(stale) + len(invented))
         summary.append(line)
         for (kind, k), v in categories.items():
             totals[k] += v

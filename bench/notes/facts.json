@@ -1,5 +1,5 @@
 {
-  "about": "What each meeting's notes must keep, for bench/notes/run.py. A fact counts as kept when one item of the notes (a sentence of the gist, an essential, a theme point, a decision, a task or an open question) matches one of its alternatives: every pattern of the alternative (a case-insensitive regular expression) must match that item. stale: an item matching `match` but not `unless` states something that was changed later as if it still held. notTasks: patterns that must not appear among the action items (things that are not follow-ups).",
+  "about": "What each meeting's notes must keep, for bench/notes/run.py. A fact counts as kept when one item of the notes (a sentence of the gist, an essential, a theme point, a decision, a task or an open question) matches one of its alternatives: every pattern of the alternative (a case-insensitive regular expression) must match that item. stale: an item matching `match` but not `unless` states something that was changed later as if it still held. notTasks: patterns that must not appear among the action items (things that are not follow-ups). invented: patterns no shown item may match (things that are wrong or were never said).",
   "meetings": {
     "launch-standup": {
       "facts": [
