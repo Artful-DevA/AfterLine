@@ -16,6 +16,7 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSlider>
 #include <QVBoxLayout>
 
@@ -38,7 +39,19 @@ QWidget *card(QVBoxLayout *&inner)
 
 AudioView::AudioView(QWidget *parent) : QWidget(parent)
 {
-    auto *v = new QVBoxLayout(this);
+    // The cards scroll when the window is short, rather than being squeezed
+    // until their text overlaps.
+    auto *outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    auto *scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }");
+    outer->addWidget(scroll);
+    auto *content = new QWidget;
+    scroll->setWidget(content);
+    auto *v = new QVBoxLayout(content);
     v->setContentsMargins(0, 14, 0, 0);
     v->setSpacing(12);
 

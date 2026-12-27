@@ -22,6 +22,9 @@ All notable changes to AfterLine are documented here. The format follows
 - No waiting on the notes model download. Recording and the live transcript already worked as soon as the transcription model was in; now a meeting recorded while a model is still downloading is transcribed, or gets its notes, as soon as that model is ready, instead of waiting for "Process all". Work that failed or that you cancelled is left alone, and it only happens when Settings say to transcribe or write notes automatically.
 - Edit notes where you read them. Edit (or a double-click on the notes) turns the notes themselves editable, with the same headings, bullets, tick boxes and clickable times, instead of a box of Markdown code. The cursor lands where you clicked; Ctrl+S saves, Esc cancels and asks before throwing away changes. You edit what is on screen (the short notes, or the full ones when open), and times stay clickable in your version. Copy, export and search get plain times.
 
+### Fixed
+- The Audio tab no longer overlaps its text in a short window: the playback and recording cards keep their size and the tab scrolls.
+
 ## [0.2.7] - 2026-12-18
 
 ### Added
