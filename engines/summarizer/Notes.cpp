@@ -1158,6 +1158,17 @@ bool inSessionActivity(const QString &task)
     return re.match(task).hasMatch();
 }
 
+// An open question is one someone asked or left open where it is cited
+// ("?", "not sure", "whether"...): the model otherwise invents questions
+// the meeting never raised.
+bool raisesQuestion(const QString &lines)
+{
+    static const QRegularExpression re(
+        R"(\?|\b(not sure|(don't|do not|doesn't|didn't) know|no idea|wonder|unclear|undecided|unsure|figure out|whether|to be decided|tbd|open question)\b)",
+        QRegularExpression::CaseInsensitiveOption);
+    return re.match(lines).hasMatch();
+}
+
 // An action item is a follow-up for after the meeting: the model says so
 // (follow_up), and it is not an in-meeting activity.
 bool isFollowUp(const QJsonObject &item, const QString &text)
@@ -1293,6 +1304,11 @@ QJsonObject validateSection(const QJsonObject &raw, const std::vector<Line> &sec
                 if (!keep && !due.isEmpty() && stats)
                     stats->datesCleared++;
                 item["due"] = keep ? due : QString();
+            }
+            if (std::string(key) == "open_questions" && !raisesQuestion(textAround(all, sources, 1))) {
+                if (stats)
+                    stats->dropped++;
+                continue;
             }
             if (std::string(key) == "dates") {
                 // A date nobody said is worse than no date.

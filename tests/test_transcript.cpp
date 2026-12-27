@@ -548,6 +548,27 @@ private Q_SLOTS:
         QCOMPARE(out["action_items"].toArray()[1].toObject()["owner"].toString(), QString());
     }
 
+    void keepsOnlyOpenQuestionsTheMeetingRaised()
+    {
+        const std::vector<notes::Line> all = {
+            {0, 0, "computer", "We launched our learning platform."},
+            {1, 5, "computer", "So we'll provide a layout and you make a video based on that."},
+            {2, 10, "computer", "Next we look at the budget."},
+            {3, 15, "computer", "Nice weather today."},
+            {4, 20, "microphone", "Who signs off on the budget?"},
+            {5, 25, "computer", "Not sure yet whether legal needs to see it."},
+        };
+        const QJsonObject raw{{"open_questions", QJsonArray{
+            QJsonObject{{"text", "Are there templates for the videos?"}, {"sources", QJsonArray{1}}},
+            QJsonObject{{"text", "Who signs off on the budget?"}, {"sources", QJsonArray{4}}},
+            QJsonObject{{"text", "Does legal need to review it?"}, {"sources", QJsonArray{5}}},
+        }}};
+        const QJsonArray out = notes::validateSection(raw, all, all, nullptr)["open_questions"].toArray();
+        QCOMPARE(out.size(), 2);
+        QCOMPARE(out[0].toObject()["text"].toString(), QString("Who signs off on the budget?"));
+        QCOMPARE(out[1].toObject()["text"].toString(), QString("Does legal need to review it?"));
+    }
+
     void keepsOnlyRealFollowUpsAsTasks()
     {
         const auto all = lines();
