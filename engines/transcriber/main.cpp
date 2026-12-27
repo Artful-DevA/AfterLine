@@ -318,6 +318,13 @@ int appendSentences(whisper_context *ctx, double offset, double limit, const QSt
             text += piece;
             p += whisper_full_get_token_p(ctx, i, k);
             ++count;
+            // Measurement (bench): each word piece with its probability.
+            static FILE *tokenTrace = qEnvironmentVariableIsSet("AFTERLINE_TOKEN_TRACE")
+                                          ? std::fopen(qgetenv("AFTERLINE_TOKEN_TRACE").constData(), "a")
+                                          : nullptr;
+            if (tokenTrace)
+                std::fprintf(tokenTrace, "%.2f\t%.3f\t%s\n", offset + t1 / 100.0,
+                             double(whisper_full_get_token_p(ctx, i, k)), piece.constData());
             const QByteArray trimmed = piece.trimmed();
             const bool sentenceEnd = !trimmed.isEmpty() && QByteArray(".?!").contains(trimmed.back());
             const bool next_starts_word = k + 1 < tokens &&
