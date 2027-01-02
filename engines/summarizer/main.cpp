@@ -23,6 +23,9 @@
 #include <llama-ext.h>  // memory measurement (llama.cpp's staging API; pinned version)
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QJsonArray>
+#include <QSaveFile>
 #include <QDateTime>
 #include <QFile>
 #include <QElapsedTimer>
@@ -806,7 +809,63 @@ int main(int argc, char **argv)
     const notes::JsonShape extractionShape = notes::extractionShape(), synthesisShape = notes::synthesisShape();
     std::vector<QJsonObject> cleaned;
     notes::Stats stats;
-    for (int i = 0; i < parts; ++i) {
+
+    // Saved progress: after every part, what it gave, in OUTPUT.partial. A run
+    // that was stopped (the app closed, the computer shut down) picks up after
+    // the last finished part, as long as it would have read the same thing the
+    // same way; anything else changed starts afresh.
+    const QString partialPath = output + ".partial";
+    QCryptographicHash key(QCryptographicHash::Sha256);
+    key.addData(QString("1|%1|%2|%3|%4|%5|%6|%7|%8")
+                    .arg(QFileInfo(modelPath).fileName())
+                    .arg(QFileInfo(modelPath).size())
+                    .arg(model.contextSize())
+                    .arg(title, language, names, qEnvironmentVariable("AFTERLINE_NOTES_EXPERIMENT"))
+                    .arg(qEnvironmentVariable("AFTERLINE_NOTES_SEED"))
+                    .toUtf8());
+    for (const auto &section : sections) {
+        key.addData(QByteArrayLiteral("\x1e"));
+        for (const auto &l : section)
+            key.addData(QString("%1|%2|%3|%4\n").arg(l.id).arg(l.start).arg(l.source, l.text).toUtf8());
+    }
+    const QString inputKey = QString::fromLatin1(key.result().toHex());
+    int firstPart = 0;
+    {
+        QFile f(partialPath);
+        const QJsonObject saved = f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object()
+                                                              : QJsonObject();
+        if (saved["key"].toString() == inputKey) {
+            firstPart = std::clamp(saved["done"].toInt(), 0, parts);
+            for (const auto v : saved["sections"].toArray())
+                cleaned.push_back(v.toObject());
+            const QJsonObject st = saved["stats"].toObject();
+            stats.dropped = st["dropped"].toInt();
+            stats.ownersCleared = st["ownersCleared"].toInt();
+            stats.datesCleared = st["datesCleared"].toInt();
+            stats.notFollowUps = st["notFollowUps"].toInt();
+            if (firstPart > 0)
+                std::fprintf(stderr, "notes: resuming after part %d of %d\n", firstPart, parts);
+        }
+    }
+    const auto saveProgress = [&](int done) {
+        QJsonArray saved;
+        for (const auto &c : cleaned)
+            saved.append(c);
+        QSaveFile f(partialPath);
+        if (!f.open(QIODevice::WriteOnly))
+            return;
+        f.write(QJsonDocument(QJsonObject{{"key", inputKey},
+                                          {"done", done},
+                                          {"sections", saved},
+                                          {"stats", QJsonObject{{"dropped", stats.dropped},
+                                                                {"ownersCleared", stats.ownersCleared},
+                                                                {"datesCleared", stats.datesCleared},
+                                                                {"notFollowUps", stats.notFollowUps}}}})
+                    .toJson(QJsonDocument::Compact));
+        f.commit();
+    };
+
+    for (int i = firstPart; i < parts; ++i) {
         const QString stage = parts > 1 ? QString("Writing notes (part %1 of %2)").arg(i + 1).arg(parts)
                                         : QStringLiteral("Writing notes");
         const bool local = notes::localLineNumbers();
@@ -825,11 +884,13 @@ int main(int argc, char **argv)
             // One bad section should not cost the whole meeting its notes.
             std::fprintf(stderr, "section %d: %s\n", i + 1, qPrintable(error));
             stats.dropped++;
+            saveProgress(i + 1);
             continue;
         }
         if (local)
             raw = notes::withSectionLineNumbers(raw, section);
         cleaned.push_back(notes::validateSection(raw, section, lines, &stats));
+        saveProgress(i + 1);
     }
     if (cleaned.empty())
         fail(error.isEmpty() ? QStringLiteral("No notes could be generated.") : error);
@@ -943,6 +1004,7 @@ int main(int argc, char **argv)
     }
     if (!writeJsonFile(output, merged, &error))
         fail("Could not save the notes: " + error);
+    QFile::remove(partialPath);
     emitEvent({{"type", "done"}});
     return 0;
 }
