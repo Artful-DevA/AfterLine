@@ -147,6 +147,7 @@ if(AFTERLINE_BUILD_GUI)
     src/app/ProblemReport.cpp
     src/app/LiveTranscriber.cpp
     src/app/DesktopNotifier.cpp
+    src/app/SleepBlocker.cpp
     src/app/RecordingController.cpp
     src/ui/Theme.cpp
     src/ui/Icons.cpp
@@ -202,6 +203,9 @@ if(AFTERLINE_BUILD_GUI)
   target_compile_options(afterline PRIVATE ${AFTERLINE_WARNINGS})
   target_link_libraries(afterline PRIVATE afterline_core
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6::Svg)
+  if(APPLE)
+    target_link_libraries(afterline PRIVATE "-framework IOKit" "-framework CoreFoundation")
+  endif()
   if(NOT WIN32 AND NOT APPLE)
     target_link_libraries(afterline PRIVATE Qt6::DBus)
     target_compile_definitions(afterline PRIVATE AFTERLINE_HAVE_DBUS)

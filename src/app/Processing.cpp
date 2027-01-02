@@ -48,6 +48,14 @@ Processing::Processing(MeetingStore &store, Settings &settings, QObject *parent)
     m_watchdog = new QTimer(this);
     m_watchdog->setInterval(30 * 1000);
     connect(m_watchdog, &QTimer::timeout, this, [this] {
+        // A tick far later than due means the computer was asleep. The engine
+        // was frozen too, so that time is not silence from a stuck engine
+        // (the stall clock counts sleep on some systems).
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        const bool slept = m_lastTick > 0 && now - m_lastTick > 3 * m_watchdog->interval();
+        m_lastTick = now;
+        if (slept && m_lastActivity.isValid())
+            m_lastActivity.restart();
         if (!m_proc || m_paused || m_pausedForAsk || m_current.kind == Kind::Ask || !m_lastActivity.isValid() ||
             m_lastActivity.elapsed() < kStallMs)
             return;

@@ -17,6 +17,7 @@ class RecordingController;
 class LiveTranscriber;
 class UpdateChecker;
 class DesktopNotifier;
+class SleepBlocker;
 
 namespace ui {
 class MainWindow;
@@ -53,6 +54,7 @@ private:
     QLocalServer *m_server = nullptr;
     QSystemTrayIcon *m_tray = nullptr;
     DesktopNotifier *m_notifier = nullptr;
+    SleepBlocker *m_sleep = nullptr;
     QPointer<ui::MainWindow> m_window;
 };
 

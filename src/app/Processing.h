@@ -168,6 +168,7 @@ private:
     bool m_recording = false;
     bool m_paused = false;
     bool m_cancelled = false;
+    qint64 m_lastTick = 0;  // wall clock at the watchdog's last tick
     QString m_requeueAfter;  // the running job goes back in line after this meeting
 };
 

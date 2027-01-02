@@ -8,6 +8,7 @@
 #include "app/ModelManager.h"
 #include "app/Processing.h"
 #include "app/RecordingController.h"
+#include "app/SleepBlocker.h"
 #include "app/Settings.h"
 #include "core/Paths.h"
 #include "core/Transcript.h"
@@ -196,6 +197,25 @@ int Application::run(bool startHidden)
         if (!m_window || !m_window->isActiveWindow())
             notify(title, msg);
     });
+    // No sleeping on its own while recording or working on a meeting. Checked
+    // once the event loop settles, so the next job in line taking over does
+    // not release and take the lock again.
+    m_sleep = new SleepBlocker(this);
+    const auto updateSleep = [this] {
+        QTimer::singleShot(0, this, [this] {
+            if (m_ctx.recording->recording())
+                m_sleep->setBlocked(true, tr("Recording a meeting"));
+            else if (m_ctx.processing->busy())
+                m_sleep->setBlocked(true, tr("Transcribing or writing notes"));
+            else
+                m_sleep->setBlocked(false);
+        });
+    };
+    connect(m_ctx.recording, &RecordingController::recordingStarted, this, updateSleep);
+    connect(m_ctx.recording, &RecordingController::recordingStopped, this, updateSleep);
+    connect(m_ctx.processing, &Processing::started, this, updateSleep);
+    connect(m_ctx.processing, &Processing::finished, this, updateSleep);
+    connect(m_ctx.processing, &Processing::queueChanged, this, updateSleep);
     connect(m_ctx.processing, &Processing::finished, this,
             [this](const QString &id, Processing::Kind kind, bool ok, const QString &err) {
                 if ((m_window && m_window->isActiveWindow()) || kind == Processing::Kind::Organize)
