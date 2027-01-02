@@ -477,8 +477,10 @@ LibraryView::LibraryView(AppContext ctx, QWidget *parent) : QWidget(parent), m_c
         Q_EMIT openMeeting(m_selected, idx.data(LibraryModel::StartRole).toDouble());
     });
     connect(m_list, &QListView::clicked, this, [this](const QModelIndex &idx) {
-        // Clicking the selected search hit again jumps to it again.
-        if (idx.data(LibraryModel::KindRole).toInt() == LibraryModel::Hit)
+        // Clicking the row that is already selected selects nothing new, so
+        // open it here: after Home or a recording the only meeting stays
+        // selected, and clicking it did nothing. A search hit jumps again.
+        if (idx.isValid() && idx.data(LibraryModel::KindRole).toInt() != LibraryModel::Header)
             Q_EMIT openMeeting(idx.data(LibraryModel::MeetingIdRole).toString(),
                                idx.data(LibraryModel::StartRole).toDouble());
     });
